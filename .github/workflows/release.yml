@@ -174,7 +174,5 @@ jobs:
             gh release create "${TAG}" ${FILES} \
               --repo "${GITHUB_REPOSITORY}" \
               --title "EasyTask ${TAG} (Linux & Windows)" \
-              --notes "Pacotes completos multiplataforma do **EasyTask** (Rust + TypeScript / Tauri v2):
-- **Linux**: \`.AppImage\`, \`.tar.gz\`, \`.deb\` e \`.rpm\`
-- **Windows**: Instalador \`.exe\` (NSIS), \`.msi\`, \`.zip\` portátil e \`.tar.gz\` portátil"
+              --notes "Pacotes completos multiplataforma do EasyTask (Rust + TypeScript / Tauri v2): Linux (.AppImage, .tar.gz, .deb, .rpm) e Windows (instalador .exe NSIS, .msi, .zip e .tar.gz portateis)."
           fi
