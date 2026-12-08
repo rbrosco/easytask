@@ -1,0 +1,457 @@
+pub mod aida64;
+pub mod ai_detector;
+pub mod cpuz;
+pub mod disks;
+pub mod gpuz;
+pub mod models;
+pub mod network;
+pub mod performance;
+pub mod processes;
+pub mod rgb;
+pub mod services;
+pub mod startup_scheduler;
+pub mod users;
+
+use disks::DiskDetailState;
+use models::*;
+use network::NetRateState;
+use performance::TelemetryRates;
+use std::sync::Mutex;
+use sysinfo::{Disks, Networks, System};
+use tauri::State;
+
+pub struct AppState {
+    pub sys: Mutex<System>,
+    pub disks: Mutex<Disks>,
+    pub detail_disks: Mutex<Disks>,
+    pub disk_detail_state: Mutex<DiskDetailState>,
+    pub perf_networks: Mutex<Networks>,
+    pub net_networks: Mutex<Networks>,
+    pub telemetry_rates: Mutex<TelemetryRates>,
+    pub net_rates: Mutex<NetRateState>,
+}
+
+impl AppState {
+    pub fn new() -> Self {
+        let mut sys = System::new_all();
+        sys.refresh_all();
+        Self {
+            sys: Mutex::new(sys),
+            disks: Mutex::new(Disks::new_with_refreshed_list()),
+            detail_disks: Mutex::new(Disks::new_with_refreshed_list()),
+            disk_detail_state: Mutex::new(DiskDetailState::new()),
+            perf_networks: Mutex::new(Networks::new_with_refreshed_list()),
+            net_networks: Mutex::new(Networks::new_with_refreshed_list()),
+            telemetry_rates: Mutex::new(TelemetryRates::new()),
+            net_rates: Mutex::new(NetRateState::new()),
+        }
+    }
+}
+
+#[tauri::command]
+fn get_processes(state: State<'_, AppState>) -> Vec<ProcessInfo> {
+    let mut sys = state.sys.lock().unwrap();
+    processes::collect_processes(&mut sys)
+}
+
+#[tauri::command]
+fn kill_process(pid: u32, force: bool) -> ActionResult {
+    processes::kill_process(pid, force)
+}
+
+#[tauri::command]
+fn kill_process_tree(state: State<'_, AppState>, pid: u32, force: bool) -> ActionResult {
+    let mut sys = state.sys.lock().unwrap();
+    processes::kill_process_tree(&mut sys, pid, force)
+}
+
+#[tauri::command]
+fn suspend_resume_process(pid: u32, suspend: bool) -> ActionResult {
+    processes::suspend_resume_process(pid, suspend)
+}
+
+#[tauri::command]
+fn set_process_priority(pid: u32, nice: i32) -> ActionResult {
+    processes::set_process_priority(pid, nice)
+}
+
+#[tauri::command]
+fn kill_all_hung(state: State<'_, AppState>) -> ActionResult {
+    let mut sys = state.sys.lock().unwrap();
+    processes::kill_all_hung_processes(&mut sys)
+}
+
+#[tauri::command]
+fn get_performance(state: State<'_, AppState>) -> PerformanceSnapshot {
+    let mut sys = state.sys.lock().unwrap();
+    let mut disks = state.disks.lock().unwrap();
+    let mut nets = state.perf_networks.lock().unwrap();
+    let mut rates = state.telemetry_rates.lock().unwrap();
+    performance::collect_performance(&mut sys, &mut disks, &mut nets, &mut rates)
+}
+
+#[tauri::command]
+fn get_disks_detail(state: State<'_, AppState>) -> DisksSnapshot {
+    let mut sys = state.sys.lock().unwrap();
+    let procs = processes::collect_processes(&mut sys);
+    drop(sys);
+    let mut d = state.detail_disks.lock().unwrap();
+    let mut st = state.disk_detail_state.lock().unwrap();
+    disks::collect_disks_snapshot(&mut d, &mut st, &procs)
+}
+
+#[tauri::command]
+fn open_mount_point(path: String) -> ActionResult {
+    disks::open_mount_point(&path)
+}
+
+#[tauri::command]
+async fn sync_filesystems() -> ActionResult {
+    tauri::async_runtime::spawn_blocking(disks::sync_filesystems)
+        .await
+        .unwrap_or(ActionResult {
+            ok: false,
+            message: "Erro ao sincronizar buffers.".to_string(),
+        })
+}
+
+#[tauri::command]
+fn get_cpuz(state: State<'_, AppState>) -> CpuZInfo {
+    let mut sys = state.sys.lock().unwrap();
+    cpuz::collect_cpuz(&mut sys)
+}
+
+#[tauri::command]
+fn get_gpuz() -> Vec<GpuZInfo> {
+    gpuz::collect_gpuz()
+}
+
+#[tauri::command]
+fn get_aida64() -> Aida64Snapshot {
+    aida64::collect_aida64()
+}
+
+#[tauri::command]
+async fn run_cpu_benchmark() -> CpuBenchmarkResult {
+    tauri::async_runtime::spawn_blocking(aida64::run_cpu_benchmark)
+        .await
+        .unwrap_or(CpuBenchmarkResult {
+            single_core_score: 0,
+            multi_core_score: 0,
+            threads_used: 1,
+            elapsed_ms: 0,
+            sha_ops_per_sec: 0,
+            fp64_mflops: 0.0,
+        })
+}
+
+#[tauri::command]
+fn get_network(state: State<'_, AppState>) -> NetworkSnapshot {
+    let mut nets = state.net_networks.lock().unwrap();
+    let mut rates = state.net_rates.lock().unwrap();
+    network::collect_network_snapshot(&mut nets, &mut rates)
+}
+
+#[tauri::command]
+async fn ping_host(host: String) -> PingResult {
+    tauri::async_runtime::spawn_blocking(move || network::run_ping_host(&host))
+        .await
+        .unwrap_or(PingResult {
+            host: String::new(),
+            reachable: false,
+            packets_sent: 0,
+            packets_received: 0,
+            packet_loss_percent: 100.0,
+            min_ms: None,
+            avg_ms: None,
+            max_ms: None,
+            raw_output: "Erro interno ao executar ping.".to_string(),
+        })
+}
+
+#[tauri::command]
+async fn check_port(host: String, port: u16) -> PortCheckResult {
+    tauri::async_runtime::spawn_blocking(move || network::check_tcp_port(&host, port))
+        .await
+        .unwrap_or(PortCheckResult {
+            host: String::new(),
+            port,
+            open: false,
+            latency_ms: 0,
+            resolved_ips: Vec::new(),
+            message: "Erro interno ao testar porta.".to_string(),
+        })
+}
+
+#[tauri::command]
+fn get_ai_radar(state: State<'_, AppState>) -> AiRadarSnapshot {
+    let mut sys = state.sys.lock().unwrap();
+    let procs = processes::collect_processes(&mut sys);
+    ai_detector::build_ai_radar(&procs)
+}
+
+#[tauri::command]
+async fn get_rgb_devices() -> RgbSnapshot {
+    tauri::async_runtime::spawn_blocking(rgb::collect_rgb_snapshot)
+        .await
+        .unwrap_or(RgbSnapshot {
+            openrgb_installed: false,
+            openrgb_server_running: false,
+            devices: Vec::new(),
+            status_message: "Erro ao consultar dispositivos RGB.".to_string(),
+        })
+}
+
+#[tauri::command]
+async fn apply_rgb(
+    device_id: String,
+    color_hex: String,
+    mode: String,
+    brightness: u8,
+) -> ActionResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        rgb::apply_rgb_setting(&device_id, &color_hex, &mode, brightness)
+    })
+    .await
+    .unwrap_or(ActionResult {
+        ok: false,
+        message: "Erro interno ao aplicar RGB.".to_string(),
+    })
+}
+
+#[tauri::command]
+async fn start_openrgb_server() -> ActionResult {
+    tauri::async_runtime::spawn_blocking(rgb::start_openrgb_server)
+        .await
+        .unwrap_or(ActionResult {
+            ok: false,
+            message: "Erro interno ao iniciar OpenRGB Server.".to_string(),
+        })
+}
+
+#[tauri::command]
+async fn get_services(scope: String) -> Vec<ServiceInfo> {
+    tauri::async_runtime::spawn_blocking(move || services::list_services(&scope))
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn control_service(unit: String, action: String, scope: String) -> ActionResult {
+    tauri::async_runtime::spawn_blocking(move || services::control_service(&unit, &action, &scope))
+        .await
+        .unwrap_or(ActionResult {
+            ok: false,
+            message: "Erro interno ao controlar serviço.".to_string(),
+        })
+}
+
+#[tauri::command]
+async fn get_service_logs(unit: String, scope: String) -> String {
+    tauri::async_runtime::spawn_blocking(move || services::get_service_logs(&unit, &scope))
+        .await
+        .unwrap_or_else(|_| "Erro interno ao carregar logs.".to_string())
+}
+
+#[tauri::command]
+fn get_users(state: State<'_, AppState>) -> Vec<UserResourceSummary> {
+    let mut sys = state.sys.lock().unwrap();
+    let procs = processes::collect_processes(&mut sys);
+    let total_mem = sys.total_memory();
+    users::collect_users_summary(&procs, total_mem)
+}
+
+#[tauri::command]
+async fn terminate_session(session_id: String) -> ActionResult {
+    tauri::async_runtime::spawn_blocking(move || users::terminate_user_session(&session_id))
+        .await
+        .unwrap_or(ActionResult {
+            ok: false,
+            message: "Erro interno ao encerrar sessão.".to_string(),
+        })
+}
+
+// ---------- LAUNCH, STARTUP & SCHEDULER ----------
+
+#[tauri::command]
+fn launch_application(command: String, workdir: Option<String>, as_root: bool) -> ActionResult {
+    startup_scheduler::launch_application(&command, workdir.as_deref(), as_root)
+}
+
+#[tauri::command]
+async fn get_installed_apps() -> Vec<InstalledAppInfo> {
+    tauri::async_runtime::spawn_blocking(startup_scheduler::list_installed_apps)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_startup_apps() -> Vec<StartupAppInfo> {
+    startup_scheduler::list_startup_apps()
+}
+
+#[tauri::command]
+fn toggle_startup_app(id: String, enabled: bool) -> ActionResult {
+    startup_scheduler::toggle_startup_app(&id, enabled)
+}
+
+#[tauri::command]
+fn add_startup_app(name: String, exec: String, comment: String) -> ActionResult {
+    startup_scheduler::add_startup_app(&name, &exec, &comment)
+}
+
+#[tauri::command]
+fn remove_startup_app(id: String) -> ActionResult {
+    startup_scheduler::remove_startup_app(&id)
+}
+
+#[tauri::command]
+async fn get_scheduler() -> SchedulerSnapshot {
+    tauri::async_runtime::spawn_blocking(startup_scheduler::get_scheduler_snapshot)
+        .await
+        .unwrap_or(SchedulerSnapshot {
+            cron_jobs: Vec::new(),
+            systemd_timers: Vec::new(),
+            crontab_available: false,
+        })
+}
+
+#[tauri::command]
+fn add_cron_job(schedule: String, command: String, comment: String) -> ActionResult {
+    startup_scheduler::add_cron_job(&schedule, &command, &comment)
+}
+
+#[tauri::command]
+fn toggle_cron_job(index: usize) -> ActionResult {
+    startup_scheduler::toggle_cron_job(index)
+}
+
+#[tauri::command]
+fn remove_cron_job(index: usize) -> ActionResult {
+    startup_scheduler::remove_cron_job(index)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(AppState::new())
+        .invoke_handler(tauri::generate_handler![
+            get_processes,
+            kill_process,
+            kill_process_tree,
+            suspend_resume_process,
+            set_process_priority,
+            kill_all_hung,
+            get_performance,
+            get_disks_detail,
+            open_mount_point,
+            sync_filesystems,
+            get_cpuz,
+            get_gpuz,
+            get_aida64,
+            run_cpu_benchmark,
+            get_network,
+            ping_host,
+            check_port,
+            get_ai_radar,
+            get_rgb_devices,
+            apply_rgb,
+            start_openrgb_server,
+            get_services,
+            control_service,
+            get_service_logs,
+            get_users,
+            terminate_session,
+            launch_application,
+            get_installed_apps,
+            get_startup_apps,
+            toggle_startup_app,
+            add_startup_app,
+            remove_startup_app,
+            get_scheduler,
+            add_cron_job,
+            toggle_cron_job,
+            remove_cron_job
+        ])
+        .run(tauri::generate_context!())
+        .expect("Erro ao executar EasyTask");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_all_telemetry_collectors() {
+        let state = AppState::new();
+        let procs = {
+            let mut sys = state.sys.lock().unwrap();
+            processes::collect_processes(&mut sys)
+        };
+        assert!(!procs.is_empty(), "processes should not be empty");
+
+        let perf = {
+            let mut sys = state.sys.lock().unwrap();
+            let mut disks = state.disks.lock().unwrap();
+            let mut nets = state.perf_networks.lock().unwrap();
+            let mut rates = state.telemetry_rates.lock().unwrap();
+            performance::collect_performance(&mut sys, &mut disks, &mut nets, &mut rates)
+        };
+        assert!(perf.logical_cores >= 1);
+        assert!(perf.mem_total_bytes > 0);
+
+        let disks_detail = {
+            let mut d = state.detail_disks.lock().unwrap();
+            let mut st = state.disk_detail_state.lock().unwrap();
+            disks::collect_disks_snapshot(&mut d, &mut st, &procs)
+        };
+        assert!(!disks_detail.devices.is_empty(), "at least one block disk should be detected");
+
+        let cpuz_info = {
+            let mut sys = state.sys.lock().unwrap();
+            cpuz::collect_cpuz(&mut sys)
+        };
+        assert!(!cpuz_info.brand.is_empty());
+
+        let gpus = gpuz::collect_gpuz();
+        assert!(!gpus.is_empty());
+
+        let aida = aida64::collect_aida64();
+        assert!(!aida.system.kernel.is_empty());
+
+        let net = {
+            let mut nets = state.net_networks.lock().unwrap();
+            let mut rates = state.net_rates.lock().unwrap();
+            network::collect_network_snapshot(&mut nets, &mut rates)
+        };
+        assert!(!net.interfaces.is_empty());
+
+        let radar = ai_detector::build_ai_radar(&procs);
+        assert!(!radar.accelerators.is_empty());
+
+        let rgb_snap = rgb::collect_rgb_snapshot();
+        assert!(!rgb_snap.status_message.is_empty());
+
+        let svcs = services::list_services("system");
+        assert!(!svcs.is_empty());
+
+        let users_list = users::collect_users_summary(&procs, perf.mem_total_bytes);
+        assert!(!users_list.is_empty());
+
+        let installed = startup_scheduler::list_installed_apps();
+        let startup = startup_scheduler::list_startup_apps();
+        let sched = startup_scheduler::get_scheduler_snapshot();
+
+        println!(
+            "OK! Procs={} | PerfDisks={} ({:?}) | DetailDisks={} | InstalledApps={} | StartupApps={} | CronJobs={} | Timers={}",
+            procs.len(),
+            perf.disks.len(),
+            perf.disks.iter().map(|d| format!("{} -> {}", d.name, d.mount_point)).collect::<Vec<_>>(),
+            disks_detail.devices.len(),
+            installed.len(),
+            startup.len(),
+            sched.cron_jobs.len(),
+            sched.systemd_timers.len()
+        );
+    }
+}

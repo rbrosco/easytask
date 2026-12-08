@@ -1,0 +1,100 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  ActionResult,
+  Aida64Snapshot,
+  AiRadarSnapshot,
+  CpuBenchmarkResult,
+  CpuZInfo,
+  DisksSnapshot,
+  GpuZInfo,
+  InstalledAppInfo,
+  NetworkSnapshot,
+  PerformanceSnapshot,
+  PingResult,
+  PortCheckResult,
+  ProcessInfo,
+  RgbSnapshot,
+  SchedulerSnapshot,
+  ServiceInfo,
+  StartupAppInfo,
+  UserResourceSummary,
+} from "./types";
+
+export const api = {
+  getProcesses: () => invoke<ProcessInfo[]>("get_processes"),
+  killProcess: (pid: number, force: boolean) =>
+    invoke<ActionResult>("kill_process", { pid, force }),
+  killProcessTree: (pid: number, force: boolean) =>
+    invoke<ActionResult>("kill_process_tree", { pid, force }),
+  suspendResumeProcess: (pid: number, suspend: boolean) =>
+    invoke<ActionResult>("suspend_resume_process", { pid, suspend }),
+  setProcessPriority: (pid: number, nice: number) =>
+    invoke<ActionResult>("set_process_priority", { pid, nice }),
+  killAllHung: () => invoke<ActionResult>("kill_all_hung"),
+
+  getPerformance: () => invoke<PerformanceSnapshot>("get_performance"),
+  getCpuZ: () => invoke<CpuZInfo>("get_cpuz"),
+  getGpuZ: () => invoke<GpuZInfo[]>("get_gpuz"),
+  getAida64: () => invoke<Aida64Snapshot>("get_aida64"),
+  runCpuBenchmark: () => invoke<CpuBenchmarkResult>("run_cpu_benchmark"),
+
+  getNetwork: () => invoke<NetworkSnapshot>("get_network"),
+  pingHost: (host: string) => invoke<PingResult>("ping_host", { host }),
+  checkPort: (host: string, port: number) =>
+    invoke<PortCheckResult>("check_port", { host, port }),
+
+  getAiRadar: () => invoke<AiRadarSnapshot>("get_ai_radar"),
+
+  getRgbDevices: () => invoke<RgbSnapshot>("get_rgb_devices"),
+  applyRgb: (
+    deviceId: string,
+    colorHex: string,
+    mode: string,
+    brightness: number
+  ) =>
+    invoke<ActionResult>("apply_rgb", {
+      deviceId,
+      colorHex,
+      mode,
+      brightness,
+    }),
+  startOpenRgbServer: () => invoke<ActionResult>("start_openrgb_server"),
+
+  getServices: (scope: "system" | "user") =>
+    invoke<ServiceInfo[]>("get_services", { scope }),
+  controlService: (
+    unit: string,
+    action: "start" | "stop" | "restart" | "reload" | "enable" | "disable",
+    scope: "system" | "user"
+  ) => invoke<ActionResult>("control_service", { unit, action, scope }),
+  getServiceLogs: (unit: string, scope: "system" | "user") =>
+    invoke<string>("get_service_logs", { unit, scope }),
+
+  getUsers: () => invoke<UserResourceSummary[]>("get_users"),
+  terminateSession: (sessionId: string) =>
+    invoke<ActionResult>("terminate_session", { sessionId }),
+
+  getDisksDetail: () => invoke<DisksSnapshot>("get_disks_detail"),
+  openMountPoint: (path: string) =>
+    invoke<ActionResult>("open_mount_point", { path }),
+  syncFilesystems: () => invoke<ActionResult>("sync_filesystems"),
+
+  launchApplication: (command: string, workdir: string | null, asRoot: boolean) =>
+    invoke<ActionResult>("launch_application", { command, workdir, asRoot }),
+  getInstalledApps: () => invoke<InstalledAppInfo[]>("get_installed_apps"),
+  getStartupApps: () => invoke<StartupAppInfo[]>("get_startup_apps"),
+  toggleStartupApp: (id: string, enabled: boolean) =>
+    invoke<ActionResult>("toggle_startup_app", { id, enabled }),
+  addStartupApp: (name: string, exec: string, comment: string) =>
+    invoke<ActionResult>("add_startup_app", { name, exec, comment }),
+  removeStartupApp: (id: string) =>
+    invoke<ActionResult>("remove_startup_app", { id }),
+
+  getScheduler: () => invoke<SchedulerSnapshot>("get_scheduler"),
+  addCronJob: (schedule: string, command: string, comment: string) =>
+    invoke<ActionResult>("add_cron_job", { schedule, command, comment }),
+  toggleCronJob: (index: number) =>
+    invoke<ActionResult>("toggle_cron_job", { index }),
+  removeCronJob: (index: number) =>
+    invoke<ActionResult>("remove_cron_job", { index }),
+};
