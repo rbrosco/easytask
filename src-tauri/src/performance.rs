@@ -2,10 +2,11 @@ use crate::gpuz::collect_quick_gpus;
 use crate::models::{CoreUsage, DiskMetric, PerformanceSnapshot};
 use crate::processes::collect_processes;
 use std::collections::HashMap;
-use std::fs;
-use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::{Disks, Networks, System};
+
+#[cfg(unix)]
+use std::{fs, path::Path};
 
 pub struct TelemetryRates {
     pub last_tick: Instant,
@@ -25,6 +26,7 @@ impl TelemetryRates {
 
 pub fn read_diskstats() -> HashMap<String, (u64, u64)> {
     let mut map = HashMap::new();
+    #[cfg(unix)]
     if let Ok(content) = fs::read_to_string("/proc/diskstats") {
         for line in content.lines() {
             let parts: Vec<&str> = line.split_whitespace().collect();
@@ -40,102 +42,115 @@ pub fn read_diskstats() -> HashMap<String, (u64, u64)> {
 }
 
 fn read_proc_stat_counters() -> (u64, u64) {
-    let mut ctxt = 0u64;
-    let mut intr = 0u64;
-    if let Ok(content) = fs::read_to_string("/proc/stat") {
-        for line in content.lines() {
-            if let Some(rest) = line.strip_prefix("ctxt ") {
-                ctxt = rest.trim().parse().unwrap_or(0);
-            } else if let Some(rest) = line.strip_prefix("intr ") {
-                intr = rest
-                    .split_whitespace()
-                    .next()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(0);
+    #[cfg(unix)]
+    {
+        let mut ctxt = 0u64;
+        let mut intr = 0u64;
+        if let Ok(content) = fs::read_to_string("/proc/stat") {
+            for line in content.lines() {
+                if let Some(rest) = line.strip_prefix("ctxt ") {
+                    ctxt = rest.trim().parse().unwrap_or(0);
+                } else if let Some(rest) = line.strip_prefix("intr ") {
+                    intr = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0);
+                }
             }
         }
+        return (ctxt, intr);
     }
-    (ctxt, intr)
+    #[cfg(not(unix))]
+    (0, 0)
 }
 
 fn read_meminfo_extra() -> (u64, u64, u64) {
-    let mut cached = 0u64;
-    let mut buffers = 0u64;
-    let mut available = 0u64;
-    if let Ok(content) = fs::read_to_string("/proc/meminfo") {
-        for line in content.lines() {
-            if let Some(rest) = line.strip_prefix("Cached:") {
-                cached = rest
-                    .split_whitespace()
-                    .next()
-                    .and_then(|v| v.parse::<u64>().ok())
-                    .unwrap_or(0)
-                    * 1024;
-            } else if let Some(rest) = line.strip_prefix("Buffers:") {
-                buffers = rest
-                    .split_whitespace()
-                    .next()
-                    .and_then(|v| v.parse::<u64>().ok())
-                    .unwrap_or(0)
-                    * 1024;
-            } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
-                available = rest
-                    .split_whitespace()
-                    .next()
-                    .and_then(|v| v.parse::<u64>().ok())
-                    .unwrap_or(0)
-                    * 1024;
+    #[cfg(unix)]
+    {
+        let mut cached = 0u64;
+        let mut buffers = 0u64;
+        let mut available = 0u64;
+        if let Ok(content) = fs::read_to_string("/proc/meminfo") {
+            for line in content.lines() {
+                if let Some(rest) = line.strip_prefix("Cached:") {
+                    cached = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .unwrap_or(0)
+                        * 1024;
+                } else if let Some(rest) = line.strip_prefix("Buffers:") {
+                    buffers = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .unwrap_or(0)
+                        * 1024;
+                } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
+                    available = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .unwrap_or(0)
+                        * 1024;
+                }
             }
         }
+        return (available, cached, buffers);
     }
-    (available, cached, buffers)
+    #[cfg(not(unix))]
+    (0, 0, 0)
 }
 
 pub fn read_cpu_temperature() -> Option<f32> {
-    // Check /sys/class/hwmon for coretemp / k10temp / zenpower / acpitz
-    if let Ok(entries) = fs::read_dir("/sys/class/hwmon") {
-        let mut fallback_temp: Option<f32> = None;
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let chip = fs::read_to_string(path.join("name"))
-                .unwrap_or_default()
-                .trim()
-                .to_lowercase();
-            let temp_path = path.join("temp1_input");
-            if let Ok(raw) = fs::read_to_string(&temp_path) {
-                if let Ok(millic) = raw.trim().parse::<f32>() {
-                    let c = millic / 1000.0;
-                    if c > 0.0 && c < 130.0 {
-                        if chip.contains("coretemp")
-                            || chip.contains("k10temp")
-                            || chip.contains("zenpower")
-                            || chip.contains("cpu")
-                        {
-                            return Some((c * 10.0).round() / 10.0);
-                        }
-                        if fallback_temp.is_none() {
-                            fallback_temp = Some((c * 10.0).round() / 10.0);
+    #[cfg(unix)]
+    {
+        if let Ok(entries) = fs::read_dir("/sys/class/hwmon") {
+            let mut fallback_temp: Option<f32> = None;
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let chip = fs::read_to_string(path.join("name"))
+                    .unwrap_or_default()
+                    .trim()
+                    .to_lowercase();
+                let temp_path = path.join("temp1_input");
+                if let Ok(raw) = fs::read_to_string(&temp_path) {
+                    if let Ok(millic) = raw.trim().parse::<f32>() {
+                        let c = millic / 1000.0;
+                        if c > 0.0 && c < 130.0 {
+                            if chip.contains("coretemp")
+                                || chip.contains("k10temp")
+                                || chip.contains("zenpower")
+                                || chip.contains("cpu")
+                            {
+                                return Some((c * 10.0).round() / 10.0);
+                            }
+                            if fallback_temp.is_none() {
+                                fallback_temp = Some((c * 10.0).round() / 10.0);
+                            }
                         }
                     }
                 }
             }
+            if fallback_temp.is_some() {
+                return fallback_temp;
+            }
         }
-        if fallback_temp.is_some() {
-            return fallback_temp;
-        }
-    }
 
-    if let Ok(raw) = fs::read_to_string("/sys/class/thermal/thermal_zone0/temp") {
-        if let Ok(millic) = raw.trim().parse::<f32>() {
-            let c = millic / 1000.0;
-            if c > 0.0 && c < 130.0 {
-                return Some((c * 10.0).round() / 10.0);
+        if let Ok(raw) = fs::read_to_string("/sys/class/thermal/thermal_zone0/temp") {
+            if let Ok(millic) = raw.trim().parse::<f32>() {
+                let c = millic / 1000.0;
+                if c > 0.0 && c < 130.0 {
+                    return Some((c * 10.0).round() / 10.0);
+                }
             }
         }
     }
     None
 }
 
+#[cfg(unix)]
 fn is_ignored_mount(dev: &str, mount: &str, fs: &str) -> bool {
     if !dev.starts_with("/dev/") {
         return true;
@@ -156,6 +171,7 @@ fn is_ignored_mount(dev: &str, mount: &str, fs: &str) -> bool {
         || mount.starts_with("/run/")
 }
 
+#[cfg(unix)]
 fn is_physical_block_device(name: &str) -> bool {
     !(name.starts_with("loop")
         || name.starts_with("ram")
@@ -165,6 +181,7 @@ fn is_physical_block_device(name: &str) -> bool {
         || name.starts_with("fd"))
 }
 
+#[cfg(unix)]
 fn base_block_device(dev_name: &str) -> String {
     let trimmed = dev_name.trim_start_matches("/dev/");
     if trimmed.starts_with("nvme") || trimmed.starts_with("mmcblk") {
@@ -218,7 +235,7 @@ pub fn collect_performance(
     let cpu_brand = cpus
         .first()
         .map(|c| c.brand().trim().to_string())
-        .unwrap_or_else(|| "CPU Linux".to_string());
+        .unwrap_or_else(|| "CPU".to_string());
 
     let load = System::load_average();
     let (ctxt, intr) = read_proc_stat_counters();
@@ -237,162 +254,197 @@ pub fn collect_performance(
         0.0
     };
 
-    // Group real mounted partitions by physical block device (deduplicating Btrfs subvolumes!)
-    // base_dev -> (unique_part_dev -> (primary_mount, fs, total, used, avail))
-    let mut parts_by_phys: HashMap<String, HashMap<String, (String, String, u64, u64, u64)>> =
-        HashMap::new();
-    for d in disks.list() {
-        let dev_name = d.name().to_string_lossy().to_string();
-        let mount = d.mount_point().to_string_lossy().to_string();
-        let fs_type = d.file_system().to_string_lossy().to_string();
-        if is_ignored_mount(&dev_name, &mount, &fs_type) {
-            continue;
-        }
-        let base = base_block_device(&dev_name);
-        let total = d.total_space();
-        let avail = d.available_space();
-        let used = total.saturating_sub(avail);
-
-        let dev_map = parts_by_phys.entry(base).or_default();
-        dev_map
-            .entry(dev_name)
-            .and_modify(|existing| {
-                // Prefer shortest / root mount as primary display name (e.g. "/" over "/var/log")
-                if mount == "/" || (existing.0 != "/" && mount.len() < existing.0.len()) {
-                    existing.0 = mount.clone();
-                }
-            })
-            .or_insert((mount, fs_type, total, used, avail));
-    }
-
-    // Build ONE DiskMetric per REAL physical block device from /sys/block
-    let curr_diskstats = read_diskstats();
     let mut disk_metrics = Vec::new();
 
-    if let Ok(entries) = fs::read_dir("/sys/block") {
-        let mut names: Vec<String> = entries
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().to_string())
-            .filter(|n| is_physical_block_device(n))
-            .collect();
-        names.sort();
-
-        for base_dev in names {
-            let block_path = Path::new("/sys/block").join(&base_dev);
-            let sectors = fs::read_to_string(block_path.join("size"))
-                .ok()
-                .and_then(|s| s.trim().parse::<u64>().ok())
-                .unwrap_or(0);
-            if sectors == 0 {
+    #[cfg(unix)]
+    {
+        let mut parts_by_phys: HashMap<String, HashMap<String, (String, String, u64, u64, u64)>> =
+            HashMap::new();
+        for d in disks.list() {
+            let dev_name = d.name().to_string_lossy().to_string();
+            let mount = d.mount_point().to_string_lossy().to_string();
+            let fs_type = d.file_system().to_string_lossy().to_string();
+            if is_ignored_mount(&dev_name, &mount, &fs_type) {
                 continue;
             }
-            let phys_total_bytes = sectors * 512;
+            let base = base_block_device(&dev_name);
+            let total = d.total_space();
+            let avail = d.available_space();
+            let used = total.saturating_sub(avail);
 
-            let model = fs::read_to_string(block_path.join("device/model"))
-                .ok()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| format!("/dev/{}", base_dev));
-
-            let removable = fs::read_to_string(block_path.join("removable"))
-                .map(|s| s.trim() == "1")
-                .unwrap_or(false);
-            let is_ssd = fs::read_to_string(block_path.join("queue/rotational"))
-                .map(|s| s.trim() == "0")
-                .unwrap_or(true);
-            let is_nvme = base_dev.starts_with("nvme")
-                || block_path.join("device/nvme").exists();
-
-            let (r_bps, w_bps) = match (
-                curr_diskstats.get(&base_dev),
-                rates.prev_disk_sectors.get(&base_dev),
-            ) {
-                (Some(&(cr, cw)), Some(&(pr, pw))) => {
-                    let dr = cr.saturating_sub(pr) * 512;
-                    let dw = cw.saturating_sub(pw) * 512;
-                    ((dr as f64 / elapsed) as u64, (dw as f64 / elapsed) as u64)
-                }
-                _ => (0, 0),
-            };
-
-            let mut used_sum = 0u64;
-            let mut avail_sum = 0u64;
-            let mut mounted_total_sum = 0u64;
-            let mut mounts = Vec::new();
-            let mut fs_types = Vec::new();
-
-            if let Some(dev_map) = parts_by_phys.get(&base_dev) {
-                let mut sorted_parts: Vec<_> = dev_map.values().collect();
-                sorted_parts.sort_by(|a, b| a.0.cmp(&b.0));
-                for (mnt, fst, tot, usd, avl) in sorted_parts {
-                    mounts.push(mnt.clone());
-                    if !fs_types.contains(fst) {
-                        fs_types.push(fst.clone());
+            let dev_map = parts_by_phys.entry(base).or_default();
+            dev_map
+                .entry(dev_name)
+                .and_modify(|existing| {
+                    if mount == "/" || (existing.0 != "/" && mount.len() < existing.0.len()) {
+                        existing.0 = mount.clone();
                     }
-                    mounted_total_sum += *tot;
-                    used_sum += *usd;
-                    avail_sum += *avl;
+                })
+                .or_insert((mount, fs_type, total, used, avail));
+        }
+
+        let curr_diskstats = read_diskstats();
+        if let Ok(entries) = fs::read_dir("/sys/block") {
+            let mut names: Vec<String> = entries
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .filter(|n| is_physical_block_device(n))
+                .collect();
+            names.sort();
+
+            for base_dev in names {
+                let block_path = Path::new("/sys/block").join(&base_dev);
+                let sectors = fs::read_to_string(block_path.join("size"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u64>().ok())
+                    .unwrap_or(0);
+                if sectors == 0 {
+                    continue;
                 }
+                let phys_total_bytes = sectors * 512;
+                let model = fs::read_to_string(block_path.join("device/model"))
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| format!("/dev/{}", base_dev));
+                let removable = fs::read_to_string(block_path.join("removable"))
+                    .map(|s| s.trim() == "1")
+                    .unwrap_or(false);
+                let is_ssd = fs::read_to_string(block_path.join("queue/rotational"))
+                    .map(|s| s.trim() == "0")
+                    .unwrap_or(true);
+                let is_nvme =
+                    base_dev.starts_with("nvme") || block_path.join("device/nvme").exists();
+
+                let (r_bps, w_bps) = match (
+                    curr_diskstats.get(&base_dev),
+                    rates.prev_disk_sectors.get(&base_dev),
+                ) {
+                    (Some(&(cr, cw)), Some(&(pr, pw))) => {
+                        let dr = cr.saturating_sub(pr) * 512;
+                        let dw = cw.saturating_sub(pw) * 512;
+                        ((dr as f64 / elapsed) as u64, (dw as f64 / elapsed) as u64)
+                    }
+                    _ => (0, 0),
+                };
+
+                let mut used_sum = 0u64;
+                let mut avail_sum = 0u64;
+                let mut mounted_total_sum = 0u64;
+                let mut mounts = Vec::new();
+                let mut fs_types = Vec::new();
+
+                if let Some(dev_map) = parts_by_phys.get(&base_dev) {
+                    let mut sorted_parts: Vec<_> = dev_map.values().collect();
+                    sorted_parts.sort_by(|a, b| a.0.cmp(&b.0));
+                    for (mnt, fst, tot, usd, avl) in sorted_parts {
+                        mounts.push(mnt.clone());
+                        if !fs_types.contains(fst) {
+                            fs_types.push(fst.clone());
+                        }
+                        mounted_total_sum += *tot;
+                        used_sum += *usd;
+                        avail_sum += *avl;
+                    }
+                }
+
+                let effective_total = if mounted_total_sum > 0 {
+                    mounted_total_sum
+                } else {
+                    phys_total_bytes
+                };
+                let usage_pct = if effective_total > 0 && used_sum > 0 {
+                    ((used_sum as f64 / effective_total as f64) * 100.0).min(100.0) as f32
+                } else {
+                    0.0
+                };
+
+                let fs_label = if !fs_types.is_empty() {
+                    fs_types.join("/")
+                } else if removable {
+                    "USB".to_string()
+                } else {
+                    "Não montado".to_string()
+                };
+
+                let mount_label = if mounts.is_empty() {
+                    format!("{} (Não montado)", base_dev)
+                } else {
+                    format!("{} ({})", base_dev, mounts.join(", "))
+                };
+
+                disk_metrics.push(DiskMetric {
+                    name: model,
+                    mount_point: mount_label,
+                    fs_type: if removable {
+                        format!("USB · {}", fs_label)
+                    } else {
+                        fs_label
+                    },
+                    total_bytes: phys_total_bytes,
+                    used_bytes: used_sum,
+                    available_bytes: if avail_sum > 0 {
+                        avail_sum
+                    } else {
+                        phys_total_bytes.saturating_sub(used_sum)
+                    },
+                    usage_percent: (usage_pct * 10.0).round() / 10.0,
+                    read_bytes_per_sec: r_bps,
+                    write_bytes_per_sec: w_bps,
+                    is_ssd: is_ssd && !removable,
+                    is_nvme,
+                });
             }
+        }
+        rates.prev_disk_sectors = curr_diskstats;
+    }
 
-            let effective_total = if mounted_total_sum > 0 {
-                mounted_total_sum
-            } else {
-                phys_total_bytes
-            };
-            let usage_pct = if effective_total > 0 && used_sum > 0 {
-                ((used_sum as f64 / effective_total as f64) * 100.0).min(100.0) as f32
-            } else {
-                0.0
-            };
-
-            let fs_label = if !fs_types.is_empty() {
-                fs_types.join("/")
-            } else if removable {
-                "USB".to_string()
-            } else {
-                "Não montado".to_string()
-            };
-
-            let mount_label = if mounts.is_empty() {
-                format!("{} (Não montado)", base_dev)
-            } else {
-                format!("{} ({})", base_dev, mounts.join(", "))
-            };
-
+    #[cfg(not(unix))]
+    {
+        for d in disks.list() {
+            let total = d.total_space();
+            if total == 0 {
+                continue;
+            }
+            let avail = d.available_space();
+            let used = total.saturating_sub(avail);
+            let usage_pct = ((used as f64 / total as f64) * 100.0) as f32;
+            let mount = d.mount_point().to_string_lossy().to_string();
+            let vol_name = d.name().to_string_lossy().to_string();
+            let is_ssd = matches!(d.kind(), sysinfo::DiskKind::SSD);
+            let removable = d.is_removable();
+            let fs = d.file_system().to_string_lossy().to_string();
             disk_metrics.push(DiskMetric {
-                name: model,
-                mount_point: mount_label,
+                name: if vol_name.is_empty() {
+                    format!("Disco {}", mount)
+                } else {
+                    vol_name
+                },
+                mount_point: mount,
                 fs_type: if removable {
-                    format!("USB · {}", fs_label)
+                    format!("USB · {}", fs)
                 } else {
-                    fs_label
+                    fs
                 },
-                total_bytes: phys_total_bytes,
-                used_bytes: used_sum,
-                available_bytes: if avail_sum > 0 {
-                    avail_sum
-                } else {
-                    phys_total_bytes.saturating_sub(used_sum)
-                },
+                total_bytes: total,
+                used_bytes: used,
+                available_bytes: avail,
                 usage_percent: (usage_pct * 10.0).round() / 10.0,
-                read_bytes_per_sec: r_bps,
-                write_bytes_per_sec: w_bps,
+                read_bytes_per_sec: 0,
+                write_bytes_per_sec: 0,
                 is_ssd: is_ssd && !removable,
-                is_nvme,
+                is_nvme: false,
             });
         }
     }
-    rates.prev_disk_sectors = curr_diskstats;
 
-    // Network total throughput (skip loopback)
     let mut total_rx_bps = 0u64;
     let mut total_tx_bps = 0u64;
     for (iface, data) in networks.iter() {
         let rx_total = data.total_received();
         let tx_total = data.total_transmitted();
         if let Some(&(prev_rx, prev_tx)) = rates.prev_net_bytes.get(iface) {
-            if iface != "lo" {
+            if iface != "lo" && !iface.to_lowercase().contains("loopback") {
                 let drx = rx_total.saturating_sub(prev_rx);
                 let dtx = tx_total.saturating_sub(prev_tx);
                 total_rx_bps += (drx as f64 / elapsed) as u64;

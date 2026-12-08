@@ -157,76 +157,101 @@ fn query_ollama_models() -> Vec<AiModelInfo> {
 fn detect_accelerators() -> Vec<AiAccelerator> {
     let mut acc = Vec::new();
 
-    // NVIDIA CUDA
-    let has_nvidia = Path::new("/dev/nvidia0").exists() || Path::new("/dev/nvidiactl").exists();
-    acc.push(AiAccelerator {
-        name: "NVIDIA CUDA / Tensor Cores".to_string(),
-        kind: "CUDA".to_string(),
-        available: has_nvidia,
-        details: if has_nvidia {
-            "Dispositivo /dev/nvidia0 detectado — pronto para inferência CUDA".to_string()
-        } else {
-            "Nenhuma GPU NVIDIA CUDA detectada".to_string()
-        },
-    });
+    #[cfg(unix)]
+    {
+        let has_nvidia = Path::new("/dev/nvidia0").exists() || Path::new("/dev/nvidiactl").exists();
+        acc.push(AiAccelerator {
+            name: "NVIDIA CUDA / Tensor Cores".to_string(),
+            kind: "CUDA".to_string(),
+            available: has_nvidia,
+            details: if has_nvidia {
+                "Dispositivo /dev/nvidia0 detectado — pronto para inferência CUDA".to_string()
+            } else {
+                "Nenhuma GPU NVIDIA CUDA detectada".to_string()
+            },
+        });
 
-    // AMD ROCm
-    let has_rocm = Path::new("/dev/kfd").exists();
-    acc.push(AiAccelerator {
-        name: "AMD ROCm / HIP Compute".to_string(),
-        kind: "ROCm".to_string(),
-        available: has_rocm,
-        details: if has_rocm {
-            "Kernel Fusion Driver (/dev/kfd) ativo para aceleração ROCm".to_string()
-        } else {
-            "Driver AMD ROCm (/dev/kfd) não detectado".to_string()
-        },
-    });
+        let has_rocm = Path::new("/dev/kfd").exists();
+        acc.push(AiAccelerator {
+            name: "AMD ROCm / HIP Compute".to_string(),
+            kind: "ROCm".to_string(),
+            available: has_rocm,
+            details: if has_rocm {
+                "Kernel Fusion Driver (/dev/kfd) ativo para aceleração ROCm".to_string()
+            } else {
+                "Driver AMD ROCm (/dev/kfd) não detectado".to_string()
+            },
+        });
 
-    // Dedicated NPU (Intel VPU / AMD XDNA)
-    let has_npu = Path::new("/dev/accel/accel0").exists();
-    acc.push(AiAccelerator {
-        name: "NPU Dedicada (Intel AI Boost / AMD XDNA)".to_string(),
-        kind: "NPU".to_string(),
-        available: has_npu,
-        details: if has_npu {
-            "Acelerador neural /dev/accel/accel0 encontrado".to_string()
-        } else {
-            "Nenhuma NPU dedicada (/dev/accel) presente neste hardware".to_string()
-        },
-    });
+        let has_npu = Path::new("/dev/accel/accel0").exists();
+        acc.push(AiAccelerator {
+            name: "NPU Dedicada (Intel AI Boost / AMD XDNA)".to_string(),
+            kind: "NPU".to_string(),
+            available: has_npu,
+            details: if has_npu {
+                "Acelerador neural /dev/accel/accel0 encontrado".to_string()
+            } else {
+                "Nenhuma NPU dedicada (/dev/accel) presente neste hardware".to_string()
+            },
+        });
 
-    // OpenCL / Vulkan / Intel Render Node
-    let has_render = Path::new("/dev/dri/renderD128").exists();
-    acc.push(AiAccelerator {
-        name: "GPU Compute (Vulkan / OpenCL / VA-API)".to_string(),
-        kind: "GPU Compute".to_string(),
-        available: has_render,
-        details: if has_render {
-            "Render node /dev/dri/renderD128 disponível para OpenVINO / Vulkan / llama.cpp".to_string()
-        } else {
-            "Nenhum DRM render node disponível".to_string()
-        },
-    });
+        let has_render = Path::new("/dev/dri/renderD128").exists();
+        acc.push(AiAccelerator {
+            name: "GPU Compute (Vulkan / OpenCL / VA-API)".to_string(),
+            kind: "GPU Compute".to_string(),
+            available: has_render,
+            details: if has_render {
+                "Render node /dev/dri/renderD128 disponível para OpenVINO / Vulkan / llama.cpp"
+                    .to_string()
+            } else {
+                "Nenhum DRM render node disponível".to_string()
+            },
+        });
 
-    // CPU AI Instruction Sets
-    let cpuinfo = fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
-    let mut isa = Vec::new();
-    for flag in ["avx512_vnni", "avx512f", "amx_tile", "avx_vnni", "avx2", "fma", "f16c"] {
-        if cpuinfo.contains(flag) {
-            isa.push(flag.to_uppercase());
+        let cpuinfo = fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+        let mut isa = Vec::new();
+        for flag in ["avx512_vnni", "avx512f", "amx_tile", "avx_vnni", "avx2", "fma", "f16c"] {
+            if cpuinfo.contains(flag) {
+                isa.push(flag.to_uppercase());
+            }
         }
+        acc.push(AiAccelerator {
+            name: "Instruções Vetoriais de IA na CPU".to_string(),
+            kind: "CPU AI ISA".to_string(),
+            available: !isa.is_empty(),
+            details: if isa.is_empty() {
+                "Sem extensões vetoriais AVX/FMA detectadas".to_string()
+            } else {
+                format!("Extensões suportadas: {}", isa.join(", "))
+            },
+        });
     }
-    acc.push(AiAccelerator {
-        name: "Instruções Vetoriais de IA na CPU".to_string(),
-        kind: "CPU AI ISA".to_string(),
-        available: !isa.is_empty(),
-        details: if isa.is_empty() {
-            "Sem extensões vetoriais AVX/FMA detectadas".to_string()
-        } else {
-            format!("Extensões suportadas: {}", isa.join(", "))
-        },
-    });
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (Path::new(""), fs::read_to_string(""));
+        let has_nvidia = crate::cmd_util::hidden_cmd("nvidia-smi")
+            .arg("-L")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        acc.push(AiAccelerator {
+            name: "NVIDIA CUDA / Tensor Cores".to_string(),
+            kind: "CUDA".to_string(),
+            available: has_nvidia,
+            details: if has_nvidia {
+                "NVIDIA CUDA disponível (nvidia-smi ativo)".to_string()
+            } else {
+                "Nenhuma GPU NVIDIA CUDA detectada".to_string()
+            },
+        });
+        acc.push(AiAccelerator {
+            name: "DirectML / Vulkan GPU Compute".to_string(),
+            kind: "DirectML".to_string(),
+            available: true,
+            details: "DirectML / DirectX 12 disponível para aceleração de IA no Windows".to_string(),
+        });
+    }
 
     acc
 }

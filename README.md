@@ -22,19 +22,29 @@ Aplicação desktop em **Rust + TypeScript (Tauri v2)** inspirada no **Windows 1
 - **Usuários & Sessões**: sessões ativas (`loginctl`), consumo agregado de CPU/RAM/processos/IA por usuário e opção para desconectar sessões.
 - **5 Temas Integrados**: Fluent Escuro (Win11), Fluent Claro (Win11), OLED Preto Puro, ROG Crimson Gaming e Nordic Frost.
 
-## Download / Execução (AppImage)
+## Download / Instalação (Linux & Windows)
 
-Baixe o arquivo `EasyTask_1.0.0_amd64.AppImage` na aba **Releases** do repositório e execute:
+Todos os pacotes prontos estão disponíveis na aba **[Releases](https://github.com/rbrosco/easytask/releases)**:
 
-```bash
-chmod +x EasyTask_1.0.0_amd64.AppImage
-./EasyTask_1.0.0_amd64.AppImage
-```
+### Linux
+- **AppImage**: `EasyTask_*_amd64.AppImage`
+  ```bash
+  chmod +x EasyTask_*_amd64.AppImage
+  ./EasyTask_*_amd64.AppImage
+  ```
+  *(Sem FUSE v2: `APPIMAGE_EXTRACT_AND_RUN=1 ./EasyTask_*_amd64.AppImage`)*
+- **Pacote Portátil `.tar.gz`**: `EasyTask_*_linux_x64.tar.gz`
+  ```bash
+  tar -xzf EasyTask_*_linux_x64.tar.gz
+  ./easytask-*-linux-x64/easytask
+  ```
+- **Debian / Ubuntu**: `EasyTask_*_amd64.deb`
+- **Fedora / openSUSE / RHEL**: `EasyTask-*.x86_64.rpm`
 
-> Caso o sistema não tenha FUSE v2 instalado:
-> ```bash
-> APPIMAGE_EXTRACT_AND_RUN=1 ./EasyTask_1.0.0_amd64.AppImage
-> ```
+### Windows (10 / 11 x64)
+- **Instalador `.exe`**: `EasyTask_*_x64-setup.exe`
+- **Instalador `.msi`**: `EasyTask_*_x64_en-US.msi`
+- **Portátil `.zip` / `.tar.gz`**: `EasyTask_*_windows_x64_portable.zip` (extraia e execute `EasyTask.exe`)
 
 ## Desenvolvimento & Build Local
 

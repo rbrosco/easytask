@@ -1,7 +1,7 @@
 [package]
 name = "easytask"
-version = "1.0.0"
-description = "EasyTask — Gerenciador de Tarefas, CPU-Z, GPU-Z, AIDA64, Rede, IA, RGB, Serviços e Usuários"
+version = "1.1.0"
+description = "EasyTask — Gerenciador de Tarefas, CPU-Z, GPU-Z, AIDA64, Discos, Rede, IA, RGB, Serviços, Usuários e Agendamentos"
 authors = ["EasyDev"]
 edition = "2021"
 
@@ -17,9 +17,11 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = "0.33"
-libc = "0.2"
 chrono = { version = "0.4", features = ["serde"] }
 rayon = "1.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [profile.release]
 panic = "abort"

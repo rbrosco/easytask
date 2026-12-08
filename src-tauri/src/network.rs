@@ -1,14 +1,15 @@
+use crate::cmd_util::hidden_cmd;
 use crate::models::{
     NetworkConnection, NetworkInterfaceInfo, NetworkSnapshot, PingResult, PortCheckResult,
     RouteEntry,
 };
 use std::collections::HashMap;
-use std::fs;
 use std::net::{TcpStream, ToSocketAddrs};
-use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
 use sysinfo::Networks;
+
+#[cfg(unix)]
+use std::{fs, path::Path};
 
 pub struct NetRateState {
     pub last_tick: Instant,
@@ -24,6 +25,7 @@ impl NetRateState {
     }
 }
 
+#[cfg(unix)]
 fn read_trim(path: &Path) -> Option<String> {
     fs::read_to_string(path)
         .ok()
@@ -31,9 +33,10 @@ fn read_trim(path: &Path) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+#[cfg(unix)]
 fn collect_ip_addresses() -> HashMap<String, (Vec<String>, Vec<String>)> {
     let mut map: HashMap<String, (Vec<String>, Vec<String>)> = HashMap::new();
-    if let Ok(out) = Command::new("ip").args(["-o", "addr", "show"]).output() {
+    if let Ok(out) = hidden_cmd("ip").args(["-o", "addr", "show"]).output() {
         let text = String::from_utf8_lossy(&out.stdout);
         for line in text.lines() {
             let parts: Vec<&str> = line.split_whitespace().collect();
@@ -53,10 +56,11 @@ fn collect_ip_addresses() -> HashMap<String, (Vec<String>, Vec<String>)> {
     map
 }
 
+#[cfg(unix)]
 fn collect_wifi_info(iface: &str) -> (Option<String>, Option<i32>) {
     let mut ssid = None;
     let mut signal = None;
-    if let Ok(out) = Command::new("iw").args(["dev", iface, "link"]).output() {
+    if let Ok(out) = hidden_cmd("iw").args(["dev", iface, "link"]).output() {
         if out.status.success() {
             let text = String::from_utf8_lossy(&out.stdout);
             for line in text.lines() {
@@ -75,6 +79,7 @@ fn collect_wifi_info(iface: &str) -> (Option<String>, Option<i32>) {
     (ssid, signal)
 }
 
+#[cfg(unix)]
 fn classify_interface(name: &str, sys_path: &Path) -> String {
     if name == "lo" {
         return "Loopback".to_string();
@@ -82,10 +87,18 @@ fn classify_interface(name: &str, sys_path: &Path) -> String {
     if sys_path.join("wireless").exists() || name.starts_with("wl") {
         return "Wi-Fi".to_string();
     }
-    if name.starts_with("wg") || name.starts_with("tun") || name.starts_with("tap") || name.starts_with("tailscale") {
+    if name.starts_with("wg")
+        || name.starts_with("tun")
+        || name.starts_with("tap")
+        || name.starts_with("tailscale")
+    {
         return "VPN / Túnel".to_string();
     }
-    if name.starts_with("docker") || name.starts_with("br-") || name.starts_with("veth") || name.starts_with("virbr") {
+    if name.starts_with("docker")
+        || name.starts_with("br-")
+        || name.starts_with("veth")
+        || name.starts_with("virbr")
+    {
         return "Virtual / Container".to_string();
     }
     "Ethernet".to_string()
@@ -103,7 +116,9 @@ fn split_host_port(endpoint: &str) -> (String, String) {
 
 fn collect_connections() -> Vec<NetworkConnection> {
     let mut conns = Vec::new();
-    if let Ok(out) = Command::new("ss").args(["-tunapH"]).output() {
+
+    #[cfg(unix)]
+    if let Ok(out) = hidden_cmd("ss").args(["-tunapH"]).output() {
         let text = String::from_utf8_lossy(&out.stdout);
         for line in text.lines().take(250) {
             let cols: Vec<&str> = line.split_whitespace().collect();
@@ -119,7 +134,6 @@ fn collect_connections() -> Vec<NetworkConnection> {
             let mut proc_name = String::new();
             if cols.len() >= 7 {
                 let proc_col = cols[6..].join(" ");
-                // Format: users:(("firefox",pid=1234,fd=45))
                 if let Some(q1) = proc_col.find('"') {
                     if let Some(q2) = proc_col[q1 + 1..].find('"') {
                         proc_name = proc_col[q1 + 1..q1 + 1 + q2].to_string();
@@ -148,11 +162,53 @@ fn collect_connections() -> Vec<NetworkConnection> {
             });
         }
     }
+
+    #[cfg(target_os = "windows")]
+    if let Ok(out) = hidden_cmd("netstat").args(["-ano"]).output() {
+        let text = String::from_utf8_lossy(&out.stdout);
+        for line in text.lines().take(250) {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() < 4 {
+                continue;
+            }
+            let proto = cols[0].to_uppercase();
+            if proto != "TCP" && proto != "UDP" {
+                continue;
+            }
+            let (local_addr, local_port) = split_host_port(cols[1]);
+            let (remote_addr, remote_port) = split_host_port(cols[2]);
+            let (state, pid_str) = if proto == "TCP" && cols.len() >= 5 {
+                let st = match cols[3] {
+                    "ESTABLISHED" => "ESTAB",
+                    "LISTENING" => "LISTEN",
+                    other => other,
+                };
+                (st.to_string(), cols[4])
+            } else {
+                ("UNCONN".to_string(), cols[3])
+            };
+            let pid = pid_str.parse::<u32>().ok();
+            conns.push(NetworkConnection {
+                protocol: proto,
+                state,
+                local_addr,
+                local_port,
+                remote_addr,
+                remote_port,
+                pid,
+                process_name: pid
+                    .map(|p| format!("PID {}", p))
+                    .unwrap_or_else(|| "Sistema".to_string()),
+            });
+        }
+    }
+
     conns
 }
 
 fn collect_dns_servers() -> Vec<String> {
     let mut servers = Vec::new();
+    #[cfg(unix)]
     if let Ok(content) = fs::read_to_string("/etc/resolv.conf") {
         for line in content.lines() {
             let l = line.trim();
@@ -164,13 +220,29 @@ fn collect_dns_servers() -> Vec<String> {
             }
         }
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        let script = r#"@(Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ServerAddresses) | Select-Object -Unique"#;
+        if let Some(raw) = crate::cmd_util::run_powershell(script) {
+            for line in raw.lines() {
+                let ip = line.trim().to_string();
+                if !ip.is_empty() && !servers.contains(&ip) {
+                    servers.push(ip);
+                }
+            }
+        }
+    }
+
     servers
 }
 
 fn collect_routes() -> (String, Vec<RouteEntry>) {
     let mut default_gw = "N/D".to_string();
     let mut routes = Vec::new();
-    if let Ok(out) = Command::new("ip").args(["route", "show"]).output() {
+
+    #[cfg(unix)]
+    if let Ok(out) = hidden_cmd("ip").args(["route", "show"]).output() {
         let text = String::from_utf8_lossy(&out.stdout);
         for line in text.lines() {
             let parts: Vec<&str> = line.split_whitespace().collect();
@@ -211,6 +283,52 @@ fn collect_routes() -> (String, Vec<RouteEntry>) {
             });
         }
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        let script = r#"@(Get-NetRoute -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 15 DestinationPrefix, NextHop, InterfaceAlias, RouteMetric) | ConvertTo-Json -Compress"#;
+        if let Some(raw) = crate::cmd_util::run_powershell(script) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let arr: Vec<&serde_json::Value> = match &val {
+                    serde_json::Value::Array(a) => a.iter().collect(),
+                    serde_json::Value::Object(_) => vec![&val],
+                    _ => Vec::new(),
+                };
+                for item in arr {
+                    let dest = item
+                        .get("DestinationPrefix")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("-")
+                        .to_string();
+                    let gw = item
+                        .get("NextHop")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("-")
+                        .to_string();
+                    let iface = item
+                        .get("InterfaceAlias")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("-")
+                        .to_string();
+                    let metric = item
+                        .get("RouteMetric")
+                        .and_then(|v| v.as_u64())
+                        .map(|m| m.to_string())
+                        .unwrap_or_else(|| "-".to_string());
+                    if dest == "0.0.0.0/0" && gw != "0.0.0.0" {
+                        default_gw = format!("{} ({})", gw, iface);
+                    }
+                    routes.push(RouteEntry {
+                        destination: dest,
+                        gateway: gw,
+                        interface: iface,
+                        metric,
+                    });
+                }
+            }
+        }
+    }
+
     (default_gw, routes)
 }
 
@@ -222,7 +340,9 @@ pub fn collect_network_snapshot(
     state.last_tick = Instant::now();
     networks.refresh(true);
 
+    #[cfg(unix)]
     let ip_map = collect_ip_addresses();
+
     let mut interfaces = Vec::new();
     let mut total_rx_per_sec = 0u64;
     let mut total_tx_per_sec = 0u64;
@@ -232,7 +352,6 @@ pub fn collect_network_snapshot(
 
     for name in iface_names {
         let Some(data) = networks.get(&name) else { continue };
-        let sys_path = Path::new("/sys/class/net").join(&name);
 
         let rx_total = data.total_received();
         let tx_total = data.total_transmitted();
@@ -246,31 +365,88 @@ pub fn collect_network_snapshot(
         };
         state.prev_totals.insert(name.clone(), (rx_total, tx_total));
 
-        if name != "lo" {
+        if name != "lo" && !name.to_lowercase().contains("loopback") {
             total_rx_per_sec += rx_bps;
             total_tx_per_sec += tx_bps;
         }
 
-        let kind = classify_interface(&name, &sys_path);
-        let operstate = read_trim(&sys_path.join("operstate")).unwrap_or_else(|| "unknown".to_string());
-        let mac = read_trim(&sys_path.join("address")).unwrap_or_else(|| "00:00:00:00:00:00".to_string());
-        let mtu = read_trim(&sys_path.join("mtu"))
-            .and_then(|s| s.parse::<u32>().ok())
-            .unwrap_or(1500);
-        let speed_mbps = read_trim(&sys_path.join("speed"))
-            .and_then(|s| s.parse::<i64>().ok())
-            .filter(|&v| v > 0);
-        let duplex = read_trim(&sys_path.join("duplex")).unwrap_or_else(|| "-".to_string());
+        #[cfg(unix)]
+        let (kind, operstate, mac, mtu, speed_mbps, duplex, ipv4, ipv6, wifi_ssid, wifi_signal_dbm) = {
+            let sys_path = Path::new("/sys/class/net").join(&name);
+            let kind = classify_interface(&name, &sys_path);
+            let operstate =
+                read_trim(&sys_path.join("operstate")).unwrap_or_else(|| "unknown".to_string());
+            let mac = read_trim(&sys_path.join("address"))
+                .unwrap_or_else(|| "00:00:00:00:00:00".to_string());
+            let mtu = read_trim(&sys_path.join("mtu"))
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(1500);
+            let speed_mbps = read_trim(&sys_path.join("speed"))
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|&v| v > 0);
+            let duplex = read_trim(&sys_path.join("duplex")).unwrap_or_else(|| "-".to_string());
+            let (ipv4, ipv6) = ip_map
+                .get(&name)
+                .cloned()
+                .unwrap_or_else(|| (Vec::new(), Vec::new()));
+            let (wifi_ssid, wifi_signal_dbm) = if kind == "Wi-Fi" {
+                collect_wifi_info(&name)
+            } else {
+                (None, None)
+            };
+            (
+                kind,
+                operstate,
+                mac,
+                mtu,
+                speed_mbps,
+                duplex,
+                ipv4,
+                ipv6,
+                wifi_ssid,
+                wifi_signal_dbm,
+            )
+        };
 
-        let (ipv4, ipv6) = ip_map
-            .get(&name)
-            .cloned()
-            .unwrap_or_else(|| (Vec::new(), Vec::new()));
-
-        let (wifi_ssid, wifi_signal_dbm) = if kind == "Wi-Fi" {
-            collect_wifi_info(&name)
-        } else {
-            (None, None)
+        #[cfg(not(unix))]
+        let (kind, operstate, mac, mtu, speed_mbps, duplex, ipv4, ipv6, wifi_ssid, wifi_signal_dbm) = {
+            let lower = name.to_lowercase();
+            let kind = if lower.contains("wi-fi") || lower.contains("wireless") || lower.contains("wlan") {
+                "Wi-Fi"
+            } else if lower.contains("loopback") {
+                "Loopback"
+            } else if lower.contains("vpn") || lower.contains("wireguard") || lower.contains("tailscale") {
+                "VPN / Túnel"
+            } else if lower.contains("vethernet") || lower.contains("hyper-v") || lower.contains("wsl") {
+                "Virtual / Container"
+            } else {
+                "Ethernet"
+            };
+            let mut v4 = Vec::new();
+            let mut v6 = Vec::new();
+            for ip in data.ip_networks() {
+                if ip.addr.is_ipv4() {
+                    v4.push(ip.to_string());
+                } else {
+                    v6.push(ip.to_string());
+                }
+            }
+            (
+                kind.to_string(),
+                if rx_total > 0 || tx_total > 0 || !v4.is_empty() {
+                    "up".to_string()
+                } else {
+                    "down".to_string()
+                },
+                data.mac_address().to_string(),
+                data.mtu() as u32,
+                None,
+                "-".to_string(),
+                v4,
+                v6,
+                None,
+                None,
+            )
         };
 
         interfaces.push(NetworkInterfaceInfo {
@@ -317,7 +493,6 @@ pub fn collect_network_snapshot(
 
 pub fn run_ping_host(host: &str) -> PingResult {
     let clean_host = host.trim();
-    // Basic validation to avoid shell/flag injection
     if clean_host.is_empty()
         || clean_host.starts_with('-')
         || !clean_host
@@ -337,7 +512,13 @@ pub fn run_ping_host(host: &str) -> PingResult {
         };
     }
 
-    let out = Command::new("ping")
+    #[cfg(target_os = "windows")]
+    let out = hidden_cmd("ping")
+        .args(["-n", "4", "-w", "2000", clean_host])
+        .output();
+
+    #[cfg(not(target_os = "windows"))]
+    let out = hidden_cmd("ping")
         .args(["-c", "4", "-i", "0.25", "-W", "2", clean_host])
         .output();
 
@@ -360,8 +541,8 @@ pub fn run_ping_host(host: &str) -> PingResult {
     let raw = if stdout.is_empty() { stderr } else { stdout.clone() };
 
     let mut sent = 4u32;
-    let mut received = 0u32;
-    let mut loss = 100.0f32;
+    let mut received = if out.status.success() { 4u32 } else { 0u32 };
+    let mut loss = if out.status.success() { 0.0f32 } else { 100.0f32 };
     let mut min_ms = None;
     let mut avg_ms = None;
     let mut max_ms = None;
@@ -390,6 +571,25 @@ pub fn run_ping_host(host: &str) -> PingResult {
                     avg_ms = nums[1].parse::<f64>().ok();
                     max_ms = nums[2].parse::<f64>().ok();
                 }
+            }
+        } else if line.contains("ms") && line.contains('=') && line.contains(',') {
+            // Windows ping summary line (localized: Minimum/Mínimo, Maximum/Máximo, Average/Média)
+            let nums: Vec<f64> = line
+                .split(',')
+                .filter_map(|seg| {
+                    seg.split('=').nth(1).and_then(|v| {
+                        v.trim()
+                            .trim_end_matches("ms")
+                            .trim()
+                            .parse::<f64>()
+                            .ok()
+                    })
+                })
+                .collect();
+            if nums.len() >= 3 {
+                min_ms = Some(nums[0]);
+                max_ms = Some(nums[1]);
+                avg_ms = Some(nums[2]);
             }
         }
     }
@@ -436,7 +636,12 @@ pub fn check_tcp_port(host: &str, port: u16) -> PortCheckResult {
                 open: true,
                 latency_ms: t0.elapsed().as_millis() as u64,
                 resolved_ips,
-                message: format!("Porta {} ABERTA em {} ({} ms)", port, addr.ip(), t0.elapsed().as_millis()),
+                message: format!(
+                    "Porta {} ABERTA em {} ({} ms)",
+                    port,
+                    addr.ip(),
+                    t0.elapsed().as_millis()
+                ),
             },
             Err(e) => PortCheckResult {
                 host: clean_host.to_string(),

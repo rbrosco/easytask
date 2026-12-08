@@ -1,7 +1,8 @@
+use crate::cmd_util::hidden_cmd;
 use crate::models::{ActionResult, ProcessInfo, UserResourceSummary, UserSessionInfo};
 use std::collections::HashMap;
-use std::process::Command;
 
+#[cfg(unix)]
 fn parse_session_props(session_id: &str) -> UserSessionInfo {
     let mut info = UserSessionInfo {
         session_id: session_id.to_string(),
@@ -16,7 +17,7 @@ fn parse_session_props(session_id: &str) -> UserSessionInfo {
         since: "-".to_string(),
     };
 
-    if let Ok(out) = Command::new("loginctl")
+    if let Ok(out) = hidden_cmd("loginctl")
         .args([
             "show-session",
             session_id,
@@ -69,7 +70,9 @@ fn parse_session_props(session_id: &str) -> UserSessionInfo {
 
 fn collect_sessions() -> Vec<UserSessionInfo> {
     let mut sessions = Vec::new();
-    if let Ok(out) = Command::new("loginctl")
+
+    #[cfg(unix)]
+    if let Ok(out) = hidden_cmd("loginctl")
         .args(["list-sessions", "--no-legend", "--no-pager"])
         .output()
     {
@@ -89,10 +92,59 @@ fn collect_sessions() -> Vec<UserSessionInfo> {
             }
         }
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(out) = hidden_cmd("query").arg("user").output() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines().skip(1) {
+                let clean = line.trim().trim_start_matches('>');
+                let cols: Vec<&str> = clean.split_whitespace().collect();
+                if cols.len() >= 4 {
+                    sessions.push(UserSessionInfo {
+                        session_id: cols[2].to_string(),
+                        user: cols[0].to_string(),
+                        uid: 0,
+                        seat: "Console".to_string(),
+                        tty: cols[1].to_string(),
+                        session_type: if cols[1].to_lowercase().contains("rdp") {
+                            "RDP".to_string()
+                        } else {
+                            "Console".to_string()
+                        },
+                        state: cols[3].to_string(),
+                        remote_host: "Local".to_string(),
+                        desktop: "Windows".to_string(),
+                        since: cols.get(5..).map(|s| s.join(" ")).unwrap_or_else(|| "-".to_string()),
+                    });
+                }
+            }
+        }
+        if sessions.is_empty() {
+            if let Ok(user) = std::env::var("USERNAME") {
+                sessions.push(UserSessionInfo {
+                    session_id: "1".to_string(),
+                    user,
+                    uid: 0,
+                    seat: "Console".to_string(),
+                    tty: "console".to_string(),
+                    session_type: "Console".to_string(),
+                    state: "active".to_string(),
+                    remote_host: "Local".to_string(),
+                    desktop: "Windows Explorer".to_string(),
+                    since: "Sessão atual".to_string(),
+                });
+            }
+        }
+    }
+
     sessions
 }
 
-pub fn collect_users_summary(processes: &[ProcessInfo], total_mem_bytes: u64) -> Vec<UserResourceSummary> {
+pub fn collect_users_summary(
+    processes: &[ProcessInfo],
+    total_mem_bytes: u64,
+) -> Vec<UserResourceSummary> {
     let sessions = collect_sessions();
     let mut sessions_by_user: HashMap<String, Vec<UserSessionInfo>> = HashMap::new();
     for s in sessions {
@@ -158,17 +210,26 @@ pub fn collect_users_summary(processes: &[ProcessInfo], total_mem_bytes: u64) ->
 }
 
 pub fn terminate_user_session(session_id: &str) -> ActionResult {
-    if session_id.is_empty() || !session_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+    if session_id.is_empty()
+        || !session_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
         return ActionResult {
             ok: false,
             message: "ID de sessão inválido.".to_string(),
         };
     }
 
-    match Command::new("pkexec")
+    #[cfg(unix)]
+    let out = hidden_cmd("pkexec")
         .args(["loginctl", "terminate-session", session_id])
-        .output()
-    {
+        .output();
+
+    #[cfg(target_os = "windows")]
+    let out = hidden_cmd("logoff").arg(session_id).output();
+
+    match out {
         Ok(out) if out.status.success() => ActionResult {
             ok: true,
             message: format!("Sessão '{}' encerrada com sucesso.", session_id),
@@ -183,7 +244,7 @@ pub fn terminate_user_session(session_id: &str) -> ActionResult {
         },
         Err(e) => ActionResult {
             ok: false,
-            message: format!("Erro ao invocar loginctl: {}", e),
+            message: format!("Erro ao encerrar sessão: {}", e),
         },
     }
 }

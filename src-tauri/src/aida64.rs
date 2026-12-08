@@ -4,12 +4,15 @@ use crate::models::{
 };
 use chrono::{DateTime, Utc};
 use rayon::prelude::*;
-use std::fs;
-use std::path::Path;
-use std::process::Command;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::System;
 
+#[cfg(unix)]
+use crate::cmd_util::hidden_cmd;
+#[cfg(unix)]
+use std::{fs, path::Path};
+
+#[cfg(unix)]
 fn read_trim(path: &Path) -> Option<String> {
     fs::read_to_string(path)
         .ok()
@@ -20,94 +23,126 @@ fn read_trim(path: &Path) -> Option<String> {
 fn collect_sensors() -> Vec<SensorReading> {
     let mut sensors = Vec::new();
 
-    if let Ok(entries) = fs::read_dir("/sys/class/hwmon") {
-        let mut dirs: Vec<_> = entries.flatten().map(|e| e.path()).collect();
-        dirs.sort();
+    #[cfg(unix)]
+    {
+        if let Ok(entries) = fs::read_dir("/sys/class/hwmon") {
+            let mut dirs: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+            dirs.sort();
 
-        for dir in dirs {
-            let chip = read_trim(&dir.join("name")).unwrap_or_else(|| {
-                dir.file_name()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "hwmon".to_string())
-            });
+            for dir in dirs {
+                let chip = read_trim(&dir.join("name")).unwrap_or_else(|| {
+                    dir.file_name()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "hwmon".to_string())
+                });
 
-            if let Ok(files) = fs::read_dir(&dir) {
-                let mut file_names: Vec<String> = files
-                    .flatten()
-                    .map(|f| f.file_name().to_string_lossy().to_string())
-                    .collect();
-                file_names.sort();
+                if let Ok(files) = fs::read_dir(&dir) {
+                    let mut file_names: Vec<String> = files
+                        .flatten()
+                        .map(|f| f.file_name().to_string_lossy().to_string())
+                        .collect();
+                    file_names.sort();
 
-                for fname in file_names {
-                    if !fname.ends_with("_input") {
-                        continue;
+                    for fname in file_names {
+                        if !fname.ends_with("_input") {
+                            continue;
+                        }
+                        let prefix = fname.trim_end_matches("_input");
+                        let Some(raw) = read_trim(&dir.join(&fname)) else { continue };
+                        let Ok(val_raw) = raw.parse::<f64>() else { continue };
+
+                        let label = read_trim(&dir.join(format!("{}_label", prefix)))
+                            .unwrap_or_else(|| prefix.to_string());
+
+                        let (category, value, unit, scale) = if prefix.starts_with("temp") {
+                            ("temperature", val_raw / 1000.0, "°C", 1000.0)
+                        } else if prefix.starts_with("fan") {
+                            ("fan", val_raw, "RPM", 1.0)
+                        } else if prefix.starts_with("in") {
+                            ("voltage", val_raw / 1000.0, "V", 1000.0)
+                        } else if prefix.starts_with("power") {
+                            ("power", val_raw / 1_000_000.0, "W", 1_000_000.0)
+                        } else if prefix.starts_with("curr") {
+                            ("current", val_raw / 1000.0, "A", 1000.0)
+                        } else {
+                            continue;
+                        };
+
+                        let max = read_trim(&dir.join(format!("{}_max", prefix)))
+                            .and_then(|s| s.parse::<f64>().ok())
+                            .map(|v| (v / scale * 100.0).round() / 100.0);
+                        let critical = read_trim(&dir.join(format!("{}_crit", prefix)))
+                            .and_then(|s| s.parse::<f64>().ok())
+                            .map(|v| (v / scale * 100.0).round() / 100.0);
+
+                        sensors.push(SensorReading {
+                            chip: chip.clone(),
+                            label,
+                            category: category.to_string(),
+                            value: (value * 100.0).round() / 100.0,
+                            unit: unit.to_string(),
+                            max,
+                            critical,
+                        });
                     }
-                    let prefix = fname.trim_end_matches("_input");
-                    let Some(raw) = read_trim(&dir.join(&fname)) else { continue };
-                    let Ok(val_raw) = raw.parse::<f64>() else { continue };
+                }
+            }
+        }
 
-                    let label = read_trim(&dir.join(format!("{}_label", prefix)))
-                        .unwrap_or_else(|| prefix.to_string());
+        if let Ok(entries) = fs::read_dir("/sys/class/thermal") {
+            let mut zones: Vec<_> = entries
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with("thermal_zone"))
+                .map(|e| e.path())
+                .collect();
+            zones.sort();
 
-                    let (category, value, unit, scale) = if prefix.starts_with("temp") {
-                        ("temperature", val_raw / 1000.0, "°C", 1000.0)
-                    } else if prefix.starts_with("fan") {
-                        ("fan", val_raw, "RPM", 1.0)
-                    } else if prefix.starts_with("in") {
-                        ("voltage", val_raw / 1000.0, "V", 1000.0)
-                    } else if prefix.starts_with("power") {
-                        ("power", val_raw / 1_000_000.0, "W", 1_000_000.0)
-                    } else if prefix.starts_with("curr") {
-                        ("current", val_raw / 1000.0, "A", 1000.0)
-                    } else {
-                        continue;
-                    };
-
-                    let max = read_trim(&dir.join(format!("{}_max", prefix)))
-                        .and_then(|s| s.parse::<f64>().ok())
-                        .map(|v| (v / scale * 100.0).round() / 100.0);
-                    let critical = read_trim(&dir.join(format!("{}_crit", prefix)))
-                        .and_then(|s| s.parse::<f64>().ok())
-                        .map(|v| (v / scale * 100.0).round() / 100.0);
-
-                    sensors.push(SensorReading {
-                        chip: chip.clone(),
-                        label,
-                        category: category.to_string(),
-                        value: (value * 100.0).round() / 100.0,
-                        unit: unit.to_string(),
-                        max,
-                        critical,
-                    });
+            for z in zones {
+                let ztype = read_trim(&z.join("type")).unwrap_or_else(|| "thermal_zone".to_string());
+                if let Some(raw) = read_trim(&z.join("temp")) {
+                    if let Ok(mc) = raw.parse::<f64>() {
+                        let c = (mc / 1000.0 * 10.0).round() / 10.0;
+                        if c > 0.0 && c < 140.0 {
+                            sensors.push(SensorReading {
+                                chip: "ACPI Thermal".to_string(),
+                                label: ztype,
+                                category: "temperature".to_string(),
+                                value: c,
+                                unit: "°C".to_string(),
+                                max: None,
+                                critical: None,
+                            });
+                        }
+                    }
                 }
             }
         }
     }
 
-    // Add thermal zones if not already plentiful
-    if let Ok(entries) = fs::read_dir("/sys/class/thermal") {
-        let mut zones: Vec<_> = entries
-            .flatten()
-            .filter(|e| e.file_name().to_string_lossy().starts_with("thermal_zone"))
-            .map(|e| e.path())
-            .collect();
-        zones.sort();
-
-        for z in zones {
-            let ztype = read_trim(&z.join("type")).unwrap_or_else(|| "thermal_zone".to_string());
-            if let Some(raw) = read_trim(&z.join("temp")) {
-                if let Ok(mc) = raw.parse::<f64>() {
-                    let c = (mc / 1000.0 * 10.0).round() / 10.0;
-                    if c > 0.0 && c < 140.0 {
-                        sensors.push(SensorReading {
-                            chip: "ACPI Thermal".to_string(),
-                            label: ztype,
-                            category: "temperature".to_string(),
-                            value: c,
-                            unit: "°C".to_string(),
-                            max: None,
-                            critical: None,
-                        });
+    #[cfg(target_os = "windows")]
+    {
+        let script = r#"@(Get-CimInstance -Namespace root/WMI -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object InstanceName, CurrentTemperature) | ConvertTo-Json -Compress"#;
+        if let Some(raw) = crate::cmd_util::run_powershell(script) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let arr: Vec<&serde_json::Value> = match &val {
+                    serde_json::Value::Array(a) => a.iter().collect(),
+                    serde_json::Value::Object(_) => vec![&val],
+                    _ => Vec::new(),
+                };
+                for (idx, item) in arr.into_iter().enumerate() {
+                    if let Some(tk) = item.get("CurrentTemperature").and_then(|v| v.as_f64()) {
+                        let c = ((tk / 10.0 - 273.15) * 10.0).round() / 10.0;
+                        if c > 0.0 && c < 130.0 {
+                            sensors.push(SensorReading {
+                                chip: "ACPI WMI".to_string(),
+                                label: format!("Thermal Zone {}", idx),
+                                category: "temperature".to_string(),
+                                value: c,
+                                unit: "°C".to_string(),
+                                max: None,
+                                critical: None,
+                            });
+                        }
                     }
                 }
             }
@@ -119,6 +154,7 @@ fn collect_sensors() -> Vec<SensorReading> {
 
 fn collect_batteries() -> Vec<BatteryInfo> {
     let mut list = Vec::new();
+    #[cfg(unix)]
     if let Ok(entries) = fs::read_dir("/sys/class/power_supply") {
         for entry in entries.flatten() {
             let p = entry.path();
@@ -160,11 +196,55 @@ fn collect_batteries() -> Vec<BatteryInfo> {
             });
         }
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        let script = r#"@(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object Name, EstimatedChargeRemaining, DesignVoltage, Status) | ConvertTo-Json -Compress"#;
+        if let Some(raw) = crate::cmd_util::run_powershell(script) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let arr: Vec<&serde_json::Value> = match &val {
+                    serde_json::Value::Array(a) => a.iter().collect(),
+                    serde_json::Value::Object(_) => vec![&val],
+                    _ => Vec::new(),
+                };
+                for item in arr {
+                    list.push(BatteryInfo {
+                        name: item
+                            .get("Name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Bateria")
+                            .to_string(),
+                        status: item
+                            .get("Status")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("OK")
+                            .to_string(),
+                        capacity_percent: item
+                            .get("EstimatedChargeRemaining")
+                            .and_then(|v| v.as_f64())
+                            .map(|f| f as f32),
+                        power_watts: None,
+                        voltage_v: item
+                            .get("DesignVoltage")
+                            .and_then(|v| v.as_f64())
+                            .map(|mv| (mv / 1000.0) as f32),
+                        health_percent: None,
+                        cycle_count: None,
+                        technology: "Li-Ion".to_string(),
+                        manufacturer: "Windows ACPI".to_string(),
+                    });
+                }
+            }
+        }
+    }
+
     list
 }
 
 fn collect_storage_devices() -> Vec<StorageDeviceInfo> {
     let mut devices = Vec::new();
+
+    #[cfg(unix)]
     if let Ok(entries) = fs::read_dir("/sys/block") {
         let mut names: Vec<String> = entries
             .flatten()
@@ -182,8 +262,12 @@ fn collect_storage_devices() -> Vec<StorageDeviceInfo> {
                 continue;
             }
             let size_gb = ((sectors as f64 * 512.0) / 1_073_741_824.0 * 10.0).round() / 10.0;
-            let rotational = read_trim(&p.join("queue/rotational")).unwrap_or_else(|| "0".to_string());
-            let media_type = if name.starts_with("nvme") {
+            let removable = read_trim(&p.join("removable")).as_deref() == Some("1");
+            let rotational =
+                read_trim(&p.join("queue/rotational")).unwrap_or_else(|| "0".to_string());
+            let media_type = if removable {
+                "USB / Removível".to_string()
+            } else if name.starts_with("nvme") {
                 "NVMe SSD".to_string()
             } else if rotational == "0" {
                 "SATA/Flash SSD".to_string()
@@ -201,7 +285,6 @@ fn collect_storage_devices() -> Vec<StorageDeviceInfo> {
                 })
                 .unwrap_or_else(|| "none".to_string());
 
-            // Try to find temperature in /sys/block/<name>/device/hwmon*
             let mut temp_c = None;
             if let Ok(hwmons) = fs::read_dir(p.join("device")) {
                 for h in hwmons.flatten() {
@@ -232,9 +315,60 @@ fn collect_storage_devices() -> Vec<StorageDeviceInfo> {
             });
         }
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        let script = r#"@(Get-CimInstance Win32_DiskDrive | Select-Object DeviceID, Model, SerialNumber, Size, InterfaceType, Status) | ConvertTo-Json -Compress"#;
+        if let Some(raw) = crate::cmd_util::run_powershell(script) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let arr: Vec<&serde_json::Value> = match &val {
+                    serde_json::Value::Array(a) => a.iter().collect(),
+                    serde_json::Value::Object(_) => vec![&val],
+                    _ => Vec::new(),
+                };
+                for item in arr {
+                    let size_b = item.get("Size").and_then(|v| v.as_u64()).unwrap_or(0);
+                    devices.push(StorageDeviceInfo {
+                        name: item
+                            .get("DeviceID")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Disk")
+                            .to_string(),
+                        model: item
+                            .get("Model")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Disco Windows")
+                            .trim()
+                            .to_string(),
+                        serial: item
+                            .get("SerialNumber")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("N/D")
+                            .trim()
+                            .to_string(),
+                        size_gb: ((size_b as f64 / 1_073_741_824.0) * 10.0).round() / 10.0,
+                        media_type: item
+                            .get("InterfaceType")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Disk")
+                            .to_string(),
+                        scheduler: "Windows".to_string(),
+                        smart_status: item
+                            .get("Status")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("OK")
+                            .to_string(),
+                        temperature_c: None,
+                    });
+                }
+            }
+        }
+    }
+
     devices
 }
 
+#[cfg(unix)]
 fn parse_lspci_quoted(line: &str) -> Vec<String> {
     let mut fields = Vec::new();
     let mut current = String::new();
@@ -265,7 +399,8 @@ fn parse_lspci_quoted(line: &str) -> Vec<String> {
 
 fn collect_pci_devices() -> Vec<PciDevice> {
     let mut list = Vec::new();
-    if let Ok(out) = Command::new("lspci").arg("-mm").output() {
+    #[cfg(unix)]
+    if let Ok(out) = hidden_cmd("lspci").arg("-mm").output() {
         let text = String::from_utf8_lossy(&out.stdout);
         for line in text.lines() {
             let f = parse_lspci_quoted(line);
@@ -279,15 +414,50 @@ fn collect_pci_devices() -> Vec<PciDevice> {
             }
         }
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        let script = r#"@(Get-CimInstance Win32_PnPEntity -Filter "DeviceID LIKE 'PCI%'" | Select-Object -First 40 PNPClass, Manufacturer, Name, DeviceID) | ConvertTo-Json -Compress"#;
+        if let Some(raw) = crate::cmd_util::run_powershell(script) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let arr: Vec<&serde_json::Value> = match &val {
+                    serde_json::Value::Array(a) => a.iter().collect(),
+                    serde_json::Value::Object(_) => vec![&val],
+                    _ => Vec::new(),
+                };
+                for item in arr {
+                    list.push(PciDevice {
+                        slot: "PCI".to_string(),
+                        class: item
+                            .get("PNPClass")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Device")
+                            .to_string(),
+                        vendor: item
+                            .get("Manufacturer")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("-")
+                            .to_string(),
+                        device: item
+                            .get("Name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("PCI Device")
+                            .to_string(),
+                    });
+                }
+            }
+        }
+    }
+
     list
 }
 
 fn collect_usb_devices() -> Vec<UsbDevice> {
     let mut list = Vec::new();
-    if let Ok(out) = Command::new("lsusb").output() {
+    #[cfg(unix)]
+    if let Ok(out) = hidden_cmd("lsusb").output() {
         let text = String::from_utf8_lossy(&out.stdout);
         for line in text.lines() {
-            // Bus 001 Device 002: ID 8087:8001 Intel Corp. ...
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 6 {
                 let bus = parts[1].to_string();
@@ -307,22 +477,62 @@ fn collect_usb_devices() -> Vec<UsbDevice> {
             }
         }
     }
-    list
-}
 
-fn collect_system_summary() -> SystemSummary {
-    let mut distro = "Linux".to_string();
-    if let Ok(os_rel) = fs::read_to_string("/etc/os-release") {
-        for line in os_rel.lines() {
-            if let Some(rest) = line.strip_prefix("PRETTY_NAME=") {
-                distro = rest.trim_matches('"').to_string();
-                break;
+    #[cfg(target_os = "windows")]
+    {
+        let script = r#"@(Get-CimInstance Win32_PnPEntity -Filter "DeviceID LIKE 'USB%'" | Select-Object -First 40 Name, DeviceID) | ConvertTo-Json -Compress"#;
+        if let Some(raw) = crate::cmd_util::run_powershell(script) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let arr: Vec<&serde_json::Value> = match &val {
+                    serde_json::Value::Array(a) => a.iter().collect(),
+                    serde_json::Value::Object(_) => vec![&val],
+                    _ => Vec::new(),
+                };
+                for (i, item) in arr.into_iter().enumerate() {
+                    list.push(UsbDevice {
+                        bus: "USB".to_string(),
+                        device: format!("{:02}", i + 1),
+                        id: item
+                            .get("DeviceID")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("-")
+                            .chars()
+                            .take(24)
+                            .collect(),
+                        description: item
+                            .get("Name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Dispositivo USB")
+                            .to_string(),
+                    });
+                }
             }
         }
     }
 
+    list
+}
+
+fn collect_system_summary() -> SystemSummary {
+    #[cfg(unix)]
+    let distro = {
+        let mut d = System::long_os_version().unwrap_or_else(|| "Linux".to_string());
+        if let Ok(os_rel) = fs::read_to_string("/etc/os-release") {
+            for line in os_rel.lines() {
+                if let Some(rest) = line.strip_prefix("PRETTY_NAME=") {
+                    d = rest.trim_matches('"').to_string();
+                    break;
+                }
+            }
+        }
+        d
+    };
+
+    #[cfg(not(unix))]
+    let distro = System::long_os_version().unwrap_or_else(|| "Windows".to_string());
+
     let hostname = System::host_name().unwrap_or_else(|| "localhost".to_string());
-    let kernel = System::kernel_version().unwrap_or_else(|| "Linux".to_string());
+    let kernel = System::kernel_version().unwrap_or_else(|| std::env::consts::OS.to_string());
     let uptime_secs = System::uptime();
 
     let now_secs = SystemTime::now()
@@ -334,11 +544,12 @@ fn collect_system_summary() -> SystemSummary {
         .map(|dt| dt.format("%Y-%m-%d %H:%M:%S UTC").to_string())
         .unwrap_or_else(|| "N/D".to_string());
 
-    let desktop_env = std::env::var("XDG_CURRENT_DESKTOP")
-        .or_else(|_| std::env::var("DESKTOP_SESSION"))
-        .unwrap_or_else(|_| "Desconhecido".to_string());
-    let display_server = std::env::var("XDG_SESSION_TYPE")
-        .unwrap_or_else(|_| {
+    #[cfg(unix)]
+    let (desktop_env, display_server) = {
+        let de = std::env::var("XDG_CURRENT_DESKTOP")
+            .or_else(|_| std::env::var("DESKTOP_SESSION"))
+            .unwrap_or_else(|_| "Linux Desktop".to_string());
+        let ds = std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| {
             if std::env::var("WAYLAND_DISPLAY").is_ok() {
                 "wayland".to_string()
             } else if std::env::var("DISPLAY").is_ok() {
@@ -347,6 +558,11 @@ fn collect_system_summary() -> SystemSummary {
                 "tty".to_string()
             }
         });
+        (de, ds)
+    };
+
+    #[cfg(target_os = "windows")]
+    let (desktop_env, display_server) = ("Windows Explorer / DWM".to_string(), "DWM (DirectX)".to_string());
 
     SystemSummary {
         hostname,
@@ -403,10 +619,11 @@ pub fn run_cpu_benchmark() -> CpuBenchmarkResult {
     let single_ops = (iters_single as f64 / single_secs) as u64;
     let multi_ops = ((iters_single as f64 * threads as f64) / multi_secs) as u64;
 
-    // Normalized AIDA-style points
     let single_core_score = (single_ops / 18_000).max(100);
     let multi_core_score = (multi_ops / 18_000).max(100);
-    let fp64_mflops = ((iters_single as f64 * 4.0 * threads as f64) / multi_secs / 1_000_000.0 * 10.0).round() / 10.0;
+    let fp64_mflops =
+        ((iters_single as f64 * 4.0 * threads as f64) / multi_secs / 1_000_000.0 * 10.0).round()
+            / 10.0;
 
     CpuBenchmarkResult {
         single_core_score,

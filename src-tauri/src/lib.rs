@@ -1,5 +1,6 @@
 pub mod aida64;
 pub mod ai_detector;
+pub mod cmd_util;
 pub mod cpuz;
 pub mod disks;
 pub mod gpuz;
