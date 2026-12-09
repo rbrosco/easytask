@@ -1,7 +1,7 @@
 {
   "name": "easytask",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "EasyTask — Gerenciador de Tarefas, CPU-Z, GPU-Z, AIDA64, Monitor de Rede, Radar de IA, Controle RGB, Serviços e Usuários para Linux",
   "type": "module",
   "scripts": {
