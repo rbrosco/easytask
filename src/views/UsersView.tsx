@@ -236,10 +236,30 @@ export const UsersView: React.FC<Props> = ({ users, onRefresh, onToast }) => {
                     <tbody>
                       {u.top_processes.map((p) => (
                         <tr key={p.pid}>
-                          <td style={{ fontWeight: 500 }}>
-                            {p.name}{" "}
+                          <td
+                            style={{ fontWeight: 500 }}
+                            title={`${p.display_name} (${p.name}) — ${p.description}\n${p.cmd}`}
+                          >
+                            <span>{p.display_name}</span>
+                            {p.process_role && (
+                              <span
+                                className="proc-role-badge"
+                                style={{ marginLeft: 6 }}
+                              >
+                                {p.process_role}
+                              </span>
+                            )}
+                            <span
+                              className="badge badge-muted"
+                              style={{ marginLeft: 6, fontSize: 9.5 }}
+                            >
+                              {p.category_label}
+                            </span>
                             {p.is_ai && (
-                              <span className="badge badge-ai">
+                              <span
+                                className="badge badge-ai"
+                                style={{ marginLeft: 6 }}
+                              >
                                 IA: {p.ai_engine}
                               </span>
                             )}

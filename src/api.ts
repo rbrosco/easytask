@@ -31,6 +31,8 @@ export const api = {
   setProcessPriority: (pid: number, nice: number) =>
     invoke<ActionResult>("set_process_priority", { pid, nice }),
   killAllHung: () => invoke<ActionResult>("kill_all_hung"),
+  killProcessesBatch: (pids: number[], force: boolean) =>
+    invoke<ActionResult>("kill_processes_batch", { pids, force }),
 
   getPerformance: () => invoke<PerformanceSnapshot>("get_performance"),
   getCpuZ: () => invoke<CpuZInfo>("get_cpuz"),

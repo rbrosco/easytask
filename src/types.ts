@@ -1,7 +1,23 @@
+export type ProcessCategoryId =
+  | "apps"
+  | "browsers"
+  | "dev"
+  | "ai"
+  | "media"
+  | "infra"
+  | "background"
+  | "system";
+
 export interface ProcessInfo {
   pid: number;
   ppid: number;
   name: string;
+  display_name: string;
+  app_group: string;
+  process_role: string | null;
+  description: string;
+  category: ProcessCategoryId | string;
+  category_label: string;
   cmd: string;
   user: string;
   uid: number;
@@ -383,10 +399,17 @@ export interface RgbSnapshot {
 
 export interface ServiceInfo {
   name: string;
+  display_name: string;
+  summary: string;
+  category: string;
+  category_label: string;
+  is_installed: boolean;
   load_state: string;
   active_state: string;
+  status_label: string;
   sub_state: string;
   enabled_state: string;
+  boot_label: string;
   description: string;
   scope: string;
 }

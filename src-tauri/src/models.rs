@@ -5,6 +5,12 @@ pub struct ProcessInfo {
     pub pid: u32,
     pub ppid: u32,
     pub name: String,
+    pub display_name: String,
+    pub app_group: String,
+    pub process_role: Option<String>,
+    pub description: String,
+    pub category: String,
+    pub category_label: String,
     pub cmd: String,
     pub user: String,
     pub uid: u32,
@@ -416,10 +422,17 @@ pub struct RgbSnapshot {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServiceInfo {
     pub name: String,
+    pub display_name: String,
+    pub summary: String,
+    pub category: String,
+    pub category_label: String,
+    pub is_installed: bool,
     pub load_state: String,
     pub active_state: String,
+    pub status_label: String,
     pub sub_state: String,
     pub enabled_state: String,
+    pub boot_label: String,
     pub description: String,
     pub scope: String, // "system" | "user"
 }

@@ -7,8 +7,10 @@ pub mod gpuz;
 pub mod models;
 pub mod network;
 pub mod performance;
+pub mod process_classifier;
 pub mod processes;
 pub mod rgb;
+pub mod service_classifier;
 pub mod services;
 pub mod startup_scheduler;
 pub mod users;
@@ -80,6 +82,11 @@ fn set_process_priority(pid: u32, nice: i32) -> ActionResult {
 fn kill_all_hung(state: State<'_, AppState>) -> ActionResult {
     let mut sys = state.sys.lock().unwrap();
     processes::kill_all_hung_processes(&mut sys)
+}
+
+#[tauri::command]
+fn kill_processes_batch(pids: Vec<u32>, force: bool) -> ActionResult {
+    processes::kill_processes_batch(&pids, force)
 }
 
 #[tauri::command]
@@ -343,6 +350,7 @@ pub fn run() {
             suspend_resume_process,
             set_process_priority,
             kill_all_hung,
+            kill_processes_batch,
             get_performance,
             get_disks_detail,
             open_mount_point,
@@ -390,6 +398,23 @@ mod tests {
             processes::collect_processes(&mut sys)
         };
         assert!(!procs.is_empty(), "processes should not be empty");
+        for p in &procs {
+            assert!(!p.display_name.is_empty(), "display_name must not be empty");
+            assert!(!p.app_group.is_empty(), "app_group must not be empty");
+            assert!(!p.category.is_empty(), "category must not be empty");
+            assert!(!p.category_label.is_empty(), "category_label must not be empty");
+        }
+        let mut by_cat: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for p in &procs {
+            *by_cat.entry(p.category_label.as_str()).or_insert(0) += 1;
+        }
+        println!("Categories breakdown: {:?}", by_cat);
+        for p in procs.iter().take(25) {
+            println!(
+                "  [{}] {} | group={} | role={:?} | raw={} | desc={}",
+                p.category_label, p.display_name, p.app_group, p.process_role, p.name, p.description
+            );
+        }
 
         let perf = {
             let mut sys = state.sys.lock().unwrap();
@@ -435,6 +460,17 @@ mod tests {
 
         let svcs = services::list_services("system");
         assert!(!svcs.is_empty());
+        for s in &svcs {
+            assert!(!s.display_name.is_empty());
+            assert!(!s.summary.is_empty());
+            assert!(!s.category_label.is_empty());
+        }
+        for s in svcs.iter().filter(|x| x.is_installed).take(12) {
+            println!(
+                "  SVC [{}] {} ({}) | {} | raw={}",
+                s.category_label, s.display_name, s.status_label, s.summary, s.name
+            );
+        }
 
         let users_list = users::collect_users_summary(&procs, perf.mem_total_bytes);
         assert!(!users_list.is_empty());

@@ -36,6 +36,7 @@ const AI_SIGNATURES: &[AiSignature] = &[
     AiSignature { pattern: "automatic1111", engine: "Automatic1111", category: "IA Generativa (Imagem)" },
     AiSignature { pattern: "fooocus", engine: "Fooocus", category: "IA Generativa (Imagem)" },
     AiSignature { pattern: "whisper", engine: "Whisper", category: "IA Áudio / STT" },
+    AiSignature { pattern: "voxtype", engine: "Voxtype (STT IA)", category: "IA Áudio / STT" },
     AiSignature { pattern: "piper", engine: "Piper TTS", category: "IA Áudio / TTS" },
     AiSignature { pattern: "diffusers", engine: "Diffusers", category: "IA Generativa" },
     // ML / DL Frameworks
@@ -69,6 +70,9 @@ pub fn classify_ai_process(name: &str, cmd: &str) -> Option<(String, String)> {
     // Avoid self-matching EasyTask itself
     if name_l.contains("easytask") || cmd_l.contains("easytask") {
         return None;
+    }
+    if name_l == "agy" || name_l == "agy.exe" {
+        return Some(("Antigravity AI".to_string(), "Agente de IA".to_string()));
     }
     for sig in AI_SIGNATURES {
         if name_l.contains(sig.pattern) || cmd_l.contains(sig.pattern) {
@@ -262,7 +266,11 @@ pub fn build_ai_radar(processes: &[ProcessInfo]) -> AiRadarSnapshot {
         .filter(|p| p.is_ai)
         .map(|p| AiWorkloadInfo {
             pid: p.pid,
-            name: p.name.clone(),
+            name: if p.display_name.is_empty() {
+                p.name.clone()
+            } else {
+                p.display_name.clone()
+            },
             engine: p.ai_engine.clone().unwrap_or_else(|| "IA".to_string()),
             category: p.ai_category.clone().unwrap_or_else(|| "Workload IA".to_string()),
             user: p.user.clone(),

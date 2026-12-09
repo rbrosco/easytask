@@ -1,4 +1,5 @@
 use crate::models::{ActionResult, ServiceInfo};
+use crate::service_classifier::classify_service;
 
 #[cfg(unix)]
 use crate::cmd_util::hidden_cmd;
@@ -75,12 +76,28 @@ pub fn list_services(scope: &str) -> Vec<ServiceInfo> {
                     .cloned()
                     .unwrap_or_else(|| "static".to_string());
 
+                let cls = classify_service(
+                    &name,
+                    &load_state,
+                    &active_state,
+                    &sub_state,
+                    &enabled_state,
+                    &description,
+                );
+
                 services.push(ServiceInfo {
                     name,
+                    display_name: cls.display_name,
+                    summary: cls.summary,
+                    category: cls.category,
+                    category_label: cls.category_label,
+                    is_installed: cls.is_installed,
                     load_state,
                     active_state,
+                    status_label: cls.status_label,
                     sub_state,
                     enabled_state,
+                    boot_label: cls.boot_label,
                     description,
                     scope: if is_user { "user".to_string() } else { "system".to_string() },
                 });
@@ -140,17 +157,34 @@ pub fn list_services(scope: &str) -> Vec<ServiceInfo> {
                         "Disabled" => "disabled",
                         _ => "manual",
                     };
+                    let description = item
+                        .get("DisplayName")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let sub_state = st.to_lowercase();
+                    let cls = classify_service(
+                        &name,
+                        "loaded",
+                        active_state,
+                        &sub_state,
+                        enabled_state,
+                        &description,
+                    );
                     services.push(ServiceInfo {
                         name,
+                        display_name: cls.display_name,
+                        summary: cls.summary,
+                        category: cls.category,
+                        category_label: cls.category_label,
+                        is_installed: cls.is_installed,
                         load_state: "loaded".to_string(),
                         active_state: active_state.to_string(),
-                        sub_state: st.to_lowercase(),
+                        status_label: cls.status_label,
+                        sub_state,
                         enabled_state: enabled_state.to_string(),
-                        description: item
-                            .get("DisplayName")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string(),
+                        boot_label: cls.boot_label,
+                        description,
                         scope: "system".to_string(),
                     });
                 }

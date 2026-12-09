@@ -1,7 +1,8 @@
 use crate::ai_detector::classify_ai_process;
 use crate::models::{ActionResult, ProcessInfo};
+use crate::process_classifier::classify_process;
 use std::collections::HashMap;
-use sysinfo::{ProcessesToUpdate, System};
+use sysinfo::{ProcessesToUpdate, System, ThreadKind};
 
 #[cfg(unix)]
 use std::fs;
@@ -108,8 +109,28 @@ pub fn collect_processes(sys: &mut System) -> Vec<ProcessInfo> {
 
     let mut list = Vec::with_capacity(sys.processes().len());
 
+    // Pre-index executable basenames by PID for O(1) parent-app inheritance (e.g. WebKit/helpers)
+    let pid_bins: HashMap<u32, String> = sys
+        .processes()
+        .iter()
+        .map(|(pid, p)| {
+            let bin = p
+                .exe()
+                .and_then(|e| e.file_name())
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| p.name().to_string_lossy().to_string());
+            (pid.as_u32(), bin)
+        })
+        .collect();
+
     for (pid, proc_) in sys.processes() {
+        // Skip OS userland sub-threads (LWPs inside /proc/<pid>/task) so we list real processes
+        // without duplicating RSS memory or showing cryptic internal thread names (e.g. ThreadPoolForeg).
+        if matches!(proc_.thread_kind(), Some(ThreadKind::Userland)) {
+            continue;
+        }
         let pid_u32 = pid.as_u32();
+        let ppid_u32 = proc_.parent().map(|p| p.as_u32()).unwrap_or(0);
         let name = proc_.name().to_string_lossy().to_string();
         let cmd_parts: Vec<String> = proc_
             .cmd()
@@ -178,6 +199,18 @@ pub fn collect_processes(sys: &mut System) -> Vec<ProcessInfo> {
         };
 
         let ai_match = classify_ai_process(&name, &cmd);
+        let parent_bin = pid_bins.get(&ppid_u32).map(|s| s.as_str());
+        let cls = classify_process(
+            pid_u32,
+            ppid_u32,
+            uid,
+            &name,
+            proc_.exe(),
+            &cmd_parts,
+            &cmd,
+            parent_bin,
+            ai_match.as_ref(),
+        );
         let (is_ai, ai_engine, ai_category) = match ai_match {
             Some((eng, cat)) => (true, Some(eng), Some(cat)),
             None => (false, None, None),
@@ -185,8 +218,14 @@ pub fn collect_processes(sys: &mut System) -> Vec<ProcessInfo> {
 
         list.push(ProcessInfo {
             pid: pid_u32,
-            ppid: proc_.parent().map(|p| p.as_u32()).unwrap_or(0),
+            ppid: ppid_u32,
             name,
+            display_name: cls.display_name,
+            app_group: cls.app_group,
+            process_role: cls.process_role,
+            description: cls.description,
+            category: cls.category,
+            category_label: cls.category_label,
             cmd,
             user,
             uid,
@@ -468,6 +507,31 @@ pub fn kill_all_hung_processes(sys: &mut System) -> ActionResult {
             "Finalizados {}/{} processos travados.",
             ok_count,
             hung.len()
+        ),
+    }
+}
+
+pub fn kill_processes_batch(pids: &[u32], force: bool) -> ActionResult {
+    let safe_pids: Vec<u32> = pids.iter().copied().filter(|&p| p > 4).collect();
+    if safe_pids.is_empty() {
+        return ActionResult {
+            ok: false,
+            message: "Nenhum processo encerrável selecionado no grupo.".to_string(),
+        };
+    }
+    let mut ok_count = 0usize;
+    for pid in &safe_pids {
+        if kill_process(*pid, force).ok {
+            ok_count += 1;
+        }
+    }
+    ActionResult {
+        ok: ok_count > 0,
+        message: format!(
+            "Grupo encerrado: {}/{} processo(s) sinalizado(s) com {}.",
+            ok_count,
+            safe_pids.len(),
+            if force { "SIGKILL (-9)" } else { "SIGTERM" }
         ),
     }
 }
