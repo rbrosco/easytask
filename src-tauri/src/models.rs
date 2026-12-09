@@ -105,26 +105,55 @@ pub struct CacheLevel {
     pub level: String,
     pub cache_type: String,
     pub size: String,
+    pub total_size: String,
+    pub instances: usize,
     pub ways: String,
     pub line_size: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CpuVulnerability {
+    pub name: String,
+    pub status: String, // "Not affected" | "Mitigated" | "Vulnerable"
+    pub details: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryModuleInfo {
+    pub slot: String,
+    pub capacity_gb: f64,
+    pub speed_mhz: u32,
+    pub mem_type: String,
+    pub manufacturer: String,
+    pub part_number: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CpuZInfo {
     pub brand: String,
     pub vendor_id: String,
+    pub codename_hint: String,
     pub architecture: String,
+    pub byte_order: String,
     pub family: String,
     pub model: String,
     pub stepping: String,
     pub microcode: String,
+    pub sockets: usize,
     pub physical_cores: usize,
     pub logical_cores: usize,
+    pub threads_per_core: usize,
+    pub smt_active: bool,
+    pub turbo_boost_enabled: Option<bool>,
     pub base_clock_mhz: u64,
     pub min_clock_mhz: u64,
     pub max_clock_mhz: u64,
     pub current_clocks_mhz: Vec<u64>,
+    pub per_core_usage: Vec<f32>,
+    pub temperature_c: Option<f32>,
     pub governor: String,
+    pub available_governors: Vec<String>,
+    pub energy_preference: String,
     pub driver: String,
     pub virtualization: String,
     pub address_sizes: String,
@@ -132,15 +161,28 @@ pub struct CpuZInfo {
     pub caches: Vec<CacheLevel>,
     pub instruction_sets: Vec<String>,
     pub all_flags: Vec<String>,
+    pub vulnerabilities: Vec<CpuVulnerability>,
     pub board_vendor: String,
     pub board_name: String,
     pub board_version: String,
     pub bios_vendor: String,
     pub bios_version: String,
     pub bios_date: String,
+    pub bios_release: String,
+    pub uefi_boot: bool,
+    pub chassis_type: String,
+    pub chassis_vendor: String,
     pub system_product: String,
     pub system_vendor: String,
+    pub product_family: String,
+    pub product_sku: String,
     pub mem_total_gb: f64,
+    pub mem_used_gb: f64,
+    pub mem_available_gb: f64,
+    pub mem_cached_gb: f64,
+    pub mem_swap_total_gb: f64,
+    pub mem_swap_used_gb: f64,
+    pub mem_modules: Vec<MemoryModuleInfo>,
     pub mem_slots_info: Vec<String>,
 }
 
@@ -149,7 +191,18 @@ pub struct DisplayOutput {
     pub connector: String,
     pub status: String,
     pub enabled: bool,
+    pub dpms: String,
     pub current_mode: String,
+    pub monitor_name: Option<String>,
+    pub available_modes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VideoCodecSupport {
+    pub codec: String,
+    pub decode: bool,
+    pub encode: bool,
+    pub details: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,36 +210,65 @@ pub struct GpuZInfo {
     pub index: usize,
     pub name: String,
     pub vendor: String,
+    pub gpu_type: String,
+    pub subsystem_vendor: String,
+    pub subsystem_device: String,
     pub pci_slot: String,
     pub pci_id: String,
+    pub pci_revision: String,
+    pub drm_card: String,
+    pub render_node: String,
     pub kernel_driver: String,
     pub driver_version: String,
     pub vbios_version: String,
     pub pcie_link_speed: String,
     pub pcie_link_width: String,
+    pub pcie_max_link_speed: String,
+    pub pcie_max_link_width: String,
+    pub resizable_bar: Option<bool>,
     pub vram_total_mb: Option<u64>,
     pub vram_used_mb: Option<u64>,
+    pub shared_vram_mb: Option<u64>,
+    pub unified_memory: bool,
     pub gpu_clock_mhz: Option<u64>,
     pub gpu_max_clock_mhz: Option<u64>,
     pub gpu_min_clock_mhz: Option<u64>,
     pub mem_clock_mhz: Option<u64>,
+    pub mem_max_clock_mhz: Option<u64>,
     pub utilization_percent: Option<f32>,
+    pub mem_utilization_percent: Option<f32>,
     pub temperature_c: Option<f32>,
+    pub temp_hotspot_c: Option<f32>,
+    pub temp_mem_c: Option<f32>,
+    pub voltage_mv: Option<f32>,
     pub fan_speed_percent: Option<f32>,
     pub fan_rpm: Option<u64>,
     pub power_draw_watts: Option<f32>,
     pub power_limit_watts: Option<f32>,
+    pub pstate: Option<String>,
+    pub direct_rendering: bool,
+    pub opengl_version: String,
+    pub opengl_renderer: String,
+    pub glsl_version: String,
+    pub gles_version: String,
+    pub vulkan_version: String,
+    pub vulkan_driver: String,
+    pub vulkan_conformance: String,
+    pub vaapi_driver: String,
     pub compute_apis: Vec<String>,
+    pub video_codecs: Vec<VideoCodecSupport>,
     pub outputs: Vec<DisplayOutput>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SensorReading {
     pub chip: String,
+    pub friendly_chip: String,
     pub label: String,
     pub category: String, // "temperature", "fan", "voltage", "power", "current"
     pub value: f64,
     pub unit: String,
+    pub min: Option<f64>,
     pub max: Option<f64>,
     pub critical: Option<f64>,
 }
@@ -210,6 +292,7 @@ pub struct PciDevice {
     pub class: String,
     pub vendor: String,
     pub device: String,
+    pub driver: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -221,12 +304,32 @@ pub struct UsbDevice {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AudioDeviceInfo {
+    pub card: String,
+    pub name: String,
+    pub driver: String,
+    pub devices: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KernelModuleInfo {
+    pub name: String,
+    pub size_kb: u64,
+    pub used_by_count: u32,
+    pub category: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StorageDeviceInfo {
     pub name: String,
+    pub vendor: String,
     pub model: String,
     pub serial: String,
+    pub firmware_rev: String,
     pub size_gb: f64,
     pub media_type: String,
+    pub transport: String,
+    pub logical_block_size: u64,
     pub scheduler: String,
     pub smart_status: String,
     pub temperature_c: Option<f32>,
@@ -237,11 +340,23 @@ pub struct SystemSummary {
     pub hostname: String,
     pub distro: String,
     pub kernel: String,
+    pub kernel_full: String,
     pub arch: String,
+    pub boot_mode: String,
+    pub init_system: String,
     pub desktop_env: String,
     pub display_server: String,
+    pub username: String,
+    pub shell: String,
+    pub locale: String,
     pub uptime_secs: u64,
     pub boot_time_utc: String,
+    pub kernel_cmdline: String,
+    pub loaded_modules_count: usize,
+    pub cpu_summary: String,
+    pub gpu_summary: String,
+    pub ram_summary: String,
+    pub board_summary: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -250,8 +365,10 @@ pub struct Aida64Snapshot {
     pub sensors: Vec<SensorReading>,
     pub batteries: Vec<BatteryInfo>,
     pub storage_devices: Vec<StorageDeviceInfo>,
+    pub audio_devices: Vec<AudioDeviceInfo>,
     pub pci_devices: Vec<PciDevice>,
     pub usb_devices: Vec<UsbDevice>,
+    pub kernel_modules: Vec<KernelModuleInfo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -262,6 +379,69 @@ pub struct CpuBenchmarkResult {
     pub elapsed_ms: u64,
     pub sha_ops_per_sec: u64,
     pub fp64_mflops: f64,
+    pub integer_mops: f64,
+    pub scaling_efficiency_pct: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryBenchmarkResult {
+    pub read_gb_s: f64,
+    pub write_gb_s: f64,
+    pub copy_gb_s: f64,
+    pub l1_latency_ns: f64,
+    pub ram_latency_ns: f64,
+    pub buffer_mb: usize,
+    pub elapsed_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StressConfig {
+    pub stress_cpu: bool,
+    pub stress_fpu: bool,
+    pub stress_memory: bool,
+    pub threads: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StressEvent {
+    pub elapsed_secs: u64,
+    pub level: String, // "info" | "ok" | "warn" | "crit"
+    pub title: String,
+    pub details: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StressSnapshot {
+    pub running: bool,
+    pub elapsed_secs: u64,
+    pub active_workloads: Vec<String>,
+    pub threads_used: usize,
+    pub current_mops: f64,
+    pub peak_mops: f64,
+    pub avg_mops: f64,
+    pub mem_bandwidth_gb_s: f64,
+    pub live_score: u64,
+    pub cpu_usage_percent: f32,
+    pub cpu_clock_avg_mhz: u64,
+    pub cpu_clock_min_mhz: u64,
+    pub cpu_clock_max_mhz: u64,
+    pub cpu_clock_peak_mhz: u64,
+    pub cpu_temp_c: Option<f32>,
+    pub cpu_temp_min_c: Option<f32>,
+    pub cpu_temp_max_c: Option<f32>,
+    pub gpu_temp_c: Option<f32>,
+    pub mem_usage_percent: f32,
+    pub mem_used_gb: f64,
+    pub health_status: String, // "idle" | "healthy" | "warning" | "critical"
+    pub health_label: String,
+    pub thermal_throttling: bool,
+    pub overheating: bool,
+    pub stall_detected: bool,
+    pub throttle_events: u32,
+    pub overheat_events: u32,
+    pub stall_events: u32,
+    pub stability_score: u8,
+    pub events: Vec<StressEvent>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

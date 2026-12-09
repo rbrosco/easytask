@@ -350,6 +350,7 @@ export const App: React.FC = () => {
       if (tab === "network") refreshNetwork();
       if (tab === "cpuz") refreshCpuZ();
       if (tab === "gpuz") refreshGpuZ();
+      if (tab === "aida64") refreshAida64();
     }, refreshMs);
     return () => clearInterval(timer);
   }, [
@@ -361,6 +362,7 @@ export const App: React.FC = () => {
     refreshNetwork,
     refreshCpuZ,
     refreshGpuZ,
+    refreshAida64,
   ]);
 
   // On-demand tab load
@@ -750,7 +752,12 @@ export const App: React.FC = () => {
           {tab === "cpuz" && <CpuZView data={cpuz} onRefresh={refreshCpuZ} />}
           {tab === "gpuz" && <GpuZView gpus={gpuz} onRefresh={refreshGpuZ} />}
           {tab === "aida64" && (
-            <Aida64View data={aida64} onRefresh={refreshAida64} />
+            <Aida64View
+              data={aida64}
+              globalSearch={globalSearch}
+              onRefresh={refreshAida64}
+              onToast={pushToast}
+            />
           )}
           {tab === "network" && (
             <NetworkView

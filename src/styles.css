@@ -1628,3 +1628,220 @@ body,
   border-radius: 5px;
   flex-shrink: 0;
 }
+
+/* AIDA64 Benchmark & Stability Stress Studio */
+.stress-hero {
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+.stress-hero.state-idle {
+  border-color: rgba(76, 194, 255, 0.35);
+  background: linear-gradient(125deg, rgba(76, 194, 255, 0.09), var(--bg-surface) 58%);
+}
+
+.stress-hero.state-healthy {
+  border-color: rgba(59, 209, 111, 0.55);
+  background: linear-gradient(125deg, rgba(59, 209, 111, 0.14), var(--bg-surface) 58%);
+  box-shadow: 0 0 24px rgba(59, 209, 111, 0.08);
+}
+
+.stress-hero.state-warning {
+  border-color: rgba(245, 158, 11, 0.6);
+  background: linear-gradient(125deg, rgba(245, 158, 11, 0.15), var(--bg-surface) 58%);
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.1);
+}
+
+.stress-hero.state-critical {
+  border-color: rgba(255, 87, 87, 0.72);
+  background: linear-gradient(125deg, rgba(255, 87, 87, 0.18), var(--bg-surface) 58%);
+  box-shadow: 0 0 28px rgba(255, 87, 87, 0.16);
+}
+
+.stress-timer {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+.stress-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.14s;
+}
+
+.stress-toggle:hover:not(.disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.stress-toggle.checked {
+  background: rgba(76, 194, 255, 0.15);
+  border-color: rgba(76, 194, 255, 0.55);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.stress-toggle.checked.fpu {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.stress-toggle.checked.mem {
+  background: rgba(181, 123, 255, 0.16);
+  border-color: rgba(181, 123, 255, 0.55);
+}
+
+.stress-toggle.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.diag-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 8px;
+}
+
+.diag-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.diag-box.ok {
+  border-color: rgba(59, 209, 111, 0.35);
+}
+
+.diag-box.warn {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.diag-box.crit {
+  border-color: rgba(255, 87, 87, 0.6);
+  background: rgba(255, 87, 87, 0.11);
+}
+
+.diag-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stress-btn-start {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(59, 209, 111, 0.65);
+  background: linear-gradient(135deg, rgba(59, 209, 111, 0.28), rgba(45, 212, 191, 0.2));
+  color: #8cf3b0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.stress-btn-start:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(59, 209, 111, 0.4), rgba(45, 212, 191, 0.3));
+  transform: translateY(-1px);
+}
+
+[data-theme="fluent-light"] .stress-btn-start {
+  color: #15803d;
+}
+
+.stress-btn-stop {
+  height: 36px;
+  padding: 0 18px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 87, 87, 0.75);
+  background: linear-gradient(135deg, rgba(255, 87, 87, 0.32), rgba(239, 68, 68, 0.22));
+  color: #ffb0b0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.stress-btn-stop:hover {
+  background: linear-gradient(135deg, rgba(255, 87, 87, 0.46), rgba(239, 68, 68, 0.34));
+  transform: translateY(-1px);
+}
+
+[data-theme="fluent-light"] .stress-btn-stop {
+  color: #b91c1c;
+}
+
+.debug-log-box {
+  background: var(--bg-log);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  max-height: 210px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.debug-log-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  border-left: 2px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.debug-log-row.lvl-ok {
+  border-left-color: #3bd16f;
+}
+.debug-log-row.lvl-info {
+  border-left-color: #4cc2ff;
+}
+.debug-log-row.lvl-warn {
+  border-left-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.07);
+}
+.debug-log-row.lvl-crit {
+  border-left-color: #ff5757;
+  background: rgba(255, 87, 87, 0.1);
+}

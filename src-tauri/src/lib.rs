@@ -13,6 +13,7 @@ pub mod rgb;
 pub mod service_classifier;
 pub mod services;
 pub mod startup_scheduler;
+pub mod stress_bench;
 pub mod users;
 
 use disks::DiskDetailState;
@@ -150,7 +151,41 @@ async fn run_cpu_benchmark() -> CpuBenchmarkResult {
             elapsed_ms: 0,
             sha_ops_per_sec: 0,
             fp64_mflops: 0.0,
+            integer_mops: 0.0,
+            scaling_efficiency_pct: 0.0,
         })
+}
+
+#[tauri::command]
+async fn run_memory_benchmark() -> MemoryBenchmarkResult {
+    tauri::async_runtime::spawn_blocking(aida64::run_memory_benchmark)
+        .await
+        .unwrap_or(MemoryBenchmarkResult {
+            read_gb_s: 0.0,
+            write_gb_s: 0.0,
+            copy_gb_s: 0.0,
+            l1_latency_ns: 0.0,
+            ram_latency_ns: 0.0,
+            buffer_mb: 64,
+            elapsed_ms: 0,
+        })
+}
+
+#[tauri::command]
+fn start_stress_test(config: StressConfig) -> ActionResult {
+    stress_bench::start_stress_test(config)
+}
+
+#[tauri::command]
+fn stop_stress_test(state: State<'_, AppState>) -> StressSnapshot {
+    let mut sys = state.sys.lock().unwrap();
+    stress_bench::stop_stress_test(&mut sys)
+}
+
+#[tauri::command]
+fn get_stress_status(state: State<'_, AppState>) -> StressSnapshot {
+    let mut sys = state.sys.lock().unwrap();
+    stress_bench::get_stress_status(&mut sys)
 }
 
 #[tauri::command]
@@ -359,6 +394,10 @@ pub fn run() {
             get_gpuz,
             get_aida64,
             run_cpu_benchmark,
+            run_memory_benchmark,
+            start_stress_test,
+            stop_stress_test,
+            get_stress_status,
             get_network,
             ping_host,
             check_port,
@@ -438,12 +477,49 @@ mod tests {
             cpuz::collect_cpuz(&mut sys)
         };
         assert!(!cpuz_info.brand.is_empty());
+        assert!(!cpuz_info.codename_hint.is_empty());
+        println!(
+            "CPU-Z: {} | Codename={} | Temp={:?} | Caches={} | Vulns={}",
+            cpuz_info.brand,
+            cpuz_info.codename_hint,
+            cpuz_info.temperature_c,
+            cpuz_info.caches.len(),
+            cpuz_info.vulnerabilities.len()
+        );
 
         let gpus = gpuz::collect_gpuz();
         assert!(!gpus.is_empty());
+        println!(
+            "GPU-Z: {} ({}) | OpenGL={} | Vulkan={} | Codecs={} | Outputs={}",
+            gpus[0].name,
+            gpus[0].gpu_type,
+            gpus[0].opengl_version,
+            gpus[0].vulkan_version,
+            gpus[0].video_codecs.len(),
+            gpus[0].outputs.len()
+        );
 
         let aida = aida64::collect_aida64();
         assert!(!aida.system.kernel.is_empty());
+        println!(
+            "AIDA64: Sensors={} | Audio={} | PCI={} | USB={} | KernelMods={}",
+            aida.sensors.len(),
+            aida.audio_devices.len(),
+            aida.pci_devices.len(),
+            aida.usb_devices.len(),
+            aida.system.loaded_modules_count
+        );
+
+        let mem_bench = aida64::run_memory_benchmark();
+        assert!(mem_bench.read_gb_s > 0.0 && mem_bench.write_gb_s > 0.0);
+        println!(
+            "MEM BENCH: Read={:.2} GB/s | Write={:.2} GB/s | Copy={:.2} GB/s | L1={:.2}ns | RAM={:.1}ns",
+            mem_bench.read_gb_s,
+            mem_bench.write_gb_s,
+            mem_bench.copy_gb_s,
+            mem_bench.l1_latency_ns,
+            mem_bench.ram_latency_ns
+        );
 
         let net = {
             let mut nets = state.net_networks.lock().unwrap();

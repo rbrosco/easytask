@@ -8,6 +8,7 @@ import type {
   DisksSnapshot,
   GpuZInfo,
   InstalledAppInfo,
+  MemoryBenchmarkResult,
   NetworkSnapshot,
   PerformanceSnapshot,
   PingResult,
@@ -17,6 +18,8 @@ import type {
   SchedulerSnapshot,
   ServiceInfo,
   StartupAppInfo,
+  StressConfig,
+  StressSnapshot,
   UserResourceSummary,
 } from "./types";
 
@@ -39,6 +42,11 @@ export const api = {
   getGpuZ: () => invoke<GpuZInfo[]>("get_gpuz"),
   getAida64: () => invoke<Aida64Snapshot>("get_aida64"),
   runCpuBenchmark: () => invoke<CpuBenchmarkResult>("run_cpu_benchmark"),
+  runMemoryBenchmark: () => invoke<MemoryBenchmarkResult>("run_memory_benchmark"),
+  startStressTest: (config: StressConfig) =>
+    invoke<ActionResult>("start_stress_test", { config }),
+  stopStressTest: () => invoke<StressSnapshot>("stop_stress_test"),
+  getStressStatus: () => invoke<StressSnapshot>("get_stress_status"),
 
   getNetwork: () => invoke<NetworkSnapshot>("get_network"),
   pingHost: (host: string) => invoke<PingResult>("ping_host", { host }),
