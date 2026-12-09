@@ -1,4 +1,4 @@
-use crate::cmd_util::hidden_cmd;
+use crate::cmd_util::{clean_host_cmd, hidden_cmd};
 use crate::models::{ActionResult, UpdateCheckResult};
 use std::path::PathBuf;
 
@@ -331,7 +331,7 @@ pub fn open_url_in_browser(url: &str) -> ActionResult {
     }
 
     #[cfg(unix)]
-    let res = hidden_cmd("xdg-open").arg(url).spawn();
+    let res = clean_host_cmd("xdg-open").arg(url).spawn();
 
     #[cfg(target_os = "windows")]
     let res = hidden_cmd("cmd").args(["/C", "start", "", url]).spawn();
@@ -362,7 +362,7 @@ pub fn restart_application(app: &tauri::AppHandle) -> ActionResult {
         };
     };
 
-    match hidden_cmd(&path.to_string_lossy()).spawn() {
+    match clean_host_cmd(&path.to_string_lossy()).spawn() {
         Ok(_) => {
             app.exit(0);
             ActionResult {

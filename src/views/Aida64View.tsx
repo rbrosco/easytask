@@ -179,7 +179,7 @@ export const Aida64View: React.FC<Props> = ({
   const copyStressDebugLog = async () => {
     if (!stressSnap) return;
     const lines = [
-      `# EasyTask AIDA64 — Diagnóstico de Stress & Estabilidade`,
+      `# EasyTask Sensores — Diagnóstico de Stress & Estabilidade`,
       `Status: ${stressSnap.health_label} | Estabilidade: ${stressSnap.stability_score}/100`,
       `Duração: ${formatClockTimer(stressSnap.elapsed_secs)} | Threads: ${stressSnap.threads_used} | Cargas: ${stressSnap.active_workloads.join(" + ") || "N/D"}`,
       `Vazão: Média ${stressSnap.avg_mops} MOPS | Pico ${stressSnap.peak_mops} MOPS | RAM ${stressSnap.mem_bandwidth_gb_s} GB/s`,
@@ -250,7 +250,7 @@ export const Aida64View: React.FC<Props> = ({
   const copyHardwareReport = async () => {
     if (!data) return;
     const lines: string[] = [
-      `# EasyTask AIDA64 — Relatório de Hardware (${data.system.hostname})`,
+      `# EasyTask Sensores — Relatório de Hardware (${data.system.hostname})`,
       `Sistema: ${data.system.distro} | Kernel: ${data.system.kernel} (${data.system.arch})`,
       `Boot: ${data.system.boot_mode} | Init: ${data.system.init_system} | Display: ${data.system.desktop_env} (${data.system.display_server})`,
       `CPU: ${data.system.cpu_summary}`,
@@ -290,7 +290,7 @@ export const Aida64View: React.FC<Props> = ({
       await navigator.clipboard.writeText(lines.join("\n"));
       onToast({
         ok: true,
-        message: "Relatório completo AIDA64 copiado para a área de transferência!",
+        message: "Relatório completo de Sensores & Hardware copiado para a área de transferência!",
       });
     } catch {
       onToast({
@@ -339,7 +339,7 @@ export const Aida64View: React.FC<Props> = ({
     return (
       <div className="view-container">
         <div className="card">
-          Lendo sensores AIDA64, áudio, módulos do kernel e barramentos PCI/USB...
+          Lendo sensores de hardware, áudio, módulos do kernel e barramentos PCI/USB...
         </div>
       </div>
     );
@@ -362,8 +362,8 @@ export const Aida64View: React.FC<Props> = ({
       <div className="view-header">
         <div>
           <div className="view-title">
-            <Gauge size={20} color="#3bd16f" /> AIDA64 — Diagnóstico Completo,
-            Sensores &amp; Benchmarks
+            <Gauge size={20} color="#3bd16f" /> Sensores — Diagnóstico Completo,
+            Hardware &amp; Benchmarks
           </div>
           <div className="view-subtitle">
             Inventário de hardware, sensores hwmon/ACPI com Mín/Máx ao vivo,

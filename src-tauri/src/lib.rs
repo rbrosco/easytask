@@ -433,6 +433,8 @@ fn get_system_diagnostics(state: State<'_, AppState>) -> DiagnosticsSnapshot {
 async fn run_ai_fix(
     agent_id: String,
     custom_binary: Option<String>,
+    terminal_id: Option<String>,
+    shell_id: Option<String>,
     mode: String,
     issue_title: String,
     issue_details: String,
@@ -442,6 +444,8 @@ async fn run_ai_fix(
         ai_fixer::run_ai_fix(
             &agent_id,
             custom_binary.as_deref(),
+            terminal_id.as_deref(),
+            shell_id.as_deref(),
             &mode,
             &issue_title,
             &issue_details,
@@ -468,6 +472,11 @@ fn get_tray_niri_status() -> TrayNiriStatus {
 #[tauri::command]
 fn set_tray_enabled(app: AppHandle, enabled: bool) -> ActionResult {
     tray_niri::set_tray_enabled(&app, enabled)
+}
+
+#[tauri::command]
+fn hide_to_tray(app: AppHandle) -> ActionResult {
+    tray_niri::hide_to_tray(&app)
 }
 
 #[tauri::command]
@@ -551,6 +560,7 @@ pub fn run() {
             run_ai_fix,
             get_tray_niri_status,
             set_tray_enabled,
+            hide_to_tray,
             set_minimize_to_tray,
             toggle_niri_autostart,
             toggle_xdg_autostart
@@ -689,13 +699,18 @@ mod tests {
         let startup = startup_scheduler::list_startup_apps();
         let sched = startup_scheduler::get_scheduler_snapshot();
         let agents = ai_fixer::detect_ai_agents();
+        let terminals = ai_fixer::detect_terminals();
+        let shells = ai_fixer::detect_shells();
         let tray_st = tray_niri::get_tray_niri_status();
         println!(
-            "AI AGENTS: {:?} | TRAY/NIRI: is_niri={} de={} sni={:?}",
+            "AI AGENTS: {:?} | TERMINALS: {:?} | SHELLS: {:?} | TRAY/NIRI: is_niri={} de={} sni={:?}",
             agents
                 .iter()
+                .filter(|a| a.available)
                 .map(|a| format!("{}={:?}", a.id, a.path))
                 .collect::<Vec<_>>(),
+            terminals.iter().map(|t| format!("{}({})", t.id, t.is_default)).collect::<Vec<_>>(),
+            shells.iter().map(|s| format!("{}({})", s.id, s.is_default)).collect::<Vec<_>>(),
             tray_st.is_niri,
             tray_st.desktop_env,
             tray_st.sni_host_detected

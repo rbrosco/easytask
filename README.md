@@ -12,9 +12,9 @@ Aplicação desktop em **Rust + TypeScript (Tauri v2)** inspirada no **Windows 1
   - Catálogo de aplicativos instalados (`.desktop`).
   - Gerenciador de aplicativos de inicialização (**XDG Autostart**).
   - Agendador de tarefas (**Crontab** com presets rápidos + visualização de **Systemd Timers**).
-- **CPU-Z**: especificações completas do processador, família/modelo/stepping/microcode, clocks em tempo real por núcleo, hierarquia de cache L1/L2/L3, conjuntos de instruções (`AVX2`, `AES-NI`, `FMA3`, etc.) e Placa-Mãe/BIOS (SMBIOS/DMI).
-- **GPU-Z**: suporte multi-GPU (NVIDIA via `nvidia-smi`, AMD via `sysfs`/`ROCm`, Intel via `DRM`/`i915`), VRAM, clocks, temperatura, TDP, driver, PCIe, APIs compute e saídas HDMI/DP conectadas.
-- **AIDA64**: sensores `hwmon`/ACPI (temperaturas, ventoinhas RPM, tensões, potência, baterias), armazenamento, árvore PCIe/USB, resumo do sistema e **Benchmark CPU nativo em Rust** (Single-Core & Multi-Core).
+- **CPU**: especificações completas do processador, família/modelo/stepping/microcode, clocks em tempo real por núcleo, hierarquia de cache L1/L2/L3, conjuntos de instruções (`AVX2`, `AES-NI`, `FMA3`, etc.) e Placa-Mãe/BIOS (SMBIOS/DMI).
+- **GPU**: suporte multi-GPU (NVIDIA via `nvidia-smi`, AMD via `sysfs`/`ROCm`, Intel via `DRM`/`i915`), VRAM, clocks, temperatura, TDP, driver, PCIe, APIs compute e saídas HDMI/DP conectadas.
+- **Sensores**: sensores `hwmon`/ACPI (temperaturas, ventoinhas RPM, tensões, potência, baterias), armazenamento, árvore PCIe/USB, resumo do sistema, **Benchmark CPU/Memória nativo em Rust** e **Teste de Stress & Estabilidade**.
 - **Monitoramento Completo de Rede**: tráfego RX/TX ao vivo, interfaces (IPv4/IPv6, MAC, MTU, link Mbps, Wi-Fi SSID/dBm), conexões TCP/UDP e portas em escuta mapeadas ao PID/processo (`ss -tunap`), DNS, rotas/gateway, **Ping/Latência** e **Verificador de Porta TCP + DNS**.
 - **Radar de IA**: detecta se há Inteligência Artificial rodando no sistema (Ollama + modelos locais via API, `llama.cpp`, vLLM, LM Studio, ComfyUI, Stable Diffusion, PyTorch, TensorFlow, agentes/IDEs de IA), portas de APIs de IA e aceleradores de hardware (CUDA, ROCm, NPU, Vulkan/OpenVINO, CPU AVX/VNNI).
 - **Controle RGB**: integração com **OpenRGB** (SDK Server + CLI) e **LEDs `sysfs`** do Kernel Linux, com prévia animada, paleta de cores, brilho e modos (Estático, Respiração, Arco-Íris, Térmico CPU e Apagado).

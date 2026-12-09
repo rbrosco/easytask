@@ -776,28 +776,28 @@ export const App: React.FC = () => {
           <button
             className={`nav-item ${tab === "cpuz" ? "active" : ""}`}
             onClick={() => setTab("cpuz")}
-            title="CPU-Z"
+            title="CPU — Processador, Caches & Placa-Mãe"
           >
             <Cpu size={16} />
-            <span className="nav-label">CPU-Z</span>
+            <span className="nav-label">CPU</span>
           </button>
 
           <button
             className={`nav-item ${tab === "gpuz" ? "active" : ""}`}
             onClick={() => setTab("gpuz")}
-            title="GPU-Z"
+            title="GPU — Placa de Vídeo & Monitores"
           >
             <Monitor size={16} />
-            <span className="nav-label">GPU-Z</span>
+            <span className="nav-label">GPU</span>
           </button>
 
           <button
             className={`nav-item ${tab === "aida64" ? "active" : ""}`}
             onClick={() => setTab("aida64")}
-            title="AIDA64 Sensores & Benchmark"
+            title="Sensores, Benchmark & Estabilidade"
           >
             <Gauge size={16} />
-            <span className="nav-label">AIDA64</span>
+            <span className="nav-label">Sensores</span>
           </button>
 
           <div className="nav-section-label">Inteligência &amp; RGB</div>

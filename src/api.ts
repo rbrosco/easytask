@@ -123,13 +123,15 @@ export const api = {
     invoke<ActionResult>("open_url_in_browser", { url }),
   restartApplication: () => invoke<ActionResult>("restart_application"),
 
-  // AI Troubleshooter (agy / claude)
+  // AI Troubleshooter (agy / claude / ollama / bash)
   getSystemDiagnostics: () =>
     invoke<DiagnosticsSnapshot>("get_system_diagnostics"),
   runAiFix: (params: {
     agentId: string;
     customBinary: string | null;
-    mode: "inline" | "terminal";
+    terminalId: string | null;
+    shellId: string | null;
+    mode: "inline" | "terminal" | "shell";
     issueTitle: string;
     issueDetails: string;
     userNote: string;
@@ -139,6 +141,7 @@ export const api = {
   getTrayNiriStatus: () => invoke<TrayNiriStatus>("get_tray_niri_status"),
   setTrayEnabled: (enabled: boolean) =>
     invoke<ActionResult>("set_tray_enabled", { enabled }),
+  hideToTray: () => invoke<ActionResult>("hide_to_tray"),
   setMinimizeToTray: (enabled: boolean) =>
     invoke<ActionResult>("set_minimize_to_tray", { enabled }),
   toggleNiriAutostart: (enable: boolean) =>

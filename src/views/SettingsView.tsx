@@ -5,6 +5,7 @@ import {
   ClipboardCopy,
   Download,
   ExternalLink,
+  EyeOff,
   Monitor,
   RefreshCw,
   RotateCw,
@@ -192,7 +193,9 @@ export const SettingsView: React.FC<Props> = ({
             <div className="kpi-card">
               <div className="kpi-label">Versão Instalada</div>
               <div className="kpi-value" style={{ color: "#4cc2ff" }}>
-                v{updateInfo?.current_version ?? "1.2.2"}
+                {updateInfo?.current_version
+                  ? `v${updateInfo.current_version}`
+                  : "v1.2.3"}
               </div>
               <div className="kpi-sub">
                 {updateInfo?.running_as_appimage
@@ -292,11 +295,25 @@ export const SettingsView: React.FC<Props> = ({
               <Bell size={14} color="#4cc2ff" /> Ícone na Barra de Notificação
               (System Tray)
             </span>
-            {trayStatus?.sni_host_detected && (
-              <span className="badge badge-ok">
-                <CheckCircle2 size={11} /> {trayStatus.sni_host_detected}
-              </span>
-            )}
+            <div className="btn-row">
+              {trayStatus?.sni_host_detected && (
+                <span className="badge badge-ok">
+                  <CheckCircle2 size={11} /> {trayStatus.sni_host_detected}
+                </span>
+              )}
+              {trayStatus?.tray_enabled && (
+                <button
+                  className="btn btn-sm"
+                  disabled={busyTray}
+                  onClick={async () => {
+                    onToast(await api.hideToTray());
+                  }}
+                  title="Oculta a janela agora para testar o ícone na barra de notificação"
+                >
+                  <EyeOff size={12} /> Ocultar para Bandeja Agora
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="setting-row">
@@ -305,9 +322,11 @@ export const SettingsView: React.FC<Props> = ({
                 Ativar Ícone na Barra de Notificação (System Tray / SNI)
               </div>
               <div className="setting-desc">
-                Exibe o ícone do EasyTask na barra de notificação (Noctalia,
-                Waybar, KDE Plasma, GNOME, Windows) com menu rápido de abas e
-                clique esquerdo para mostrar/ocultar a janela.
+                Exibe o ícone transparente de pulso do EasyTask na barra de
+                notificação (Noctalia, Waybar, KDE Plasma, GNOME, Windows) com
+                menu rápido de abas e ações &quot;Abrir / Mostrar EasyTask&quot;
+                e &quot;Ocultar para Bandeja&quot;. Ao desativar, o ícone é
+                removido completamente da barra.
               </div>
             </div>
             <button

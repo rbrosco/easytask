@@ -70,7 +70,7 @@ jobs:
           [Desktop Entry]
           Type=Application
           Name=EasyTask
-          Comment=Task Manager, CPU-Z, GPU-Z, AIDA64, Network, AI Radar & RGB Suite
+          Comment=Task Manager, CPU, GPU, Sensors, Network, AI Radar & RGB Suite
           Exec=easytask
           Icon=easytask
           Categories=System;Monitor;

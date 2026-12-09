@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="trayPulse" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="52%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#FB7185"/>
+    </linearGradient>
+  </defs>
+  <!-- Subtle dark halo so the icon stays legible on both light and dark taskbars -->
+  <path d="M 5 36 L 15 36 L 22 20 L 30 48 L 39 13 L 47 39 L 53 31 L 59 31"
+        fill="none" stroke="#0B0F17" stroke-opacity="0.65" stroke-width="10"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Vibrant EasyTask activity pulse -->
+  <path d="M 5 36 L 15 36 L 22 20 L 30 48 L 39 13 L 47 39 L 53 31 L 59 31"
+        fill="none" stroke="url(#trayPulse)" stroke-width="6.2"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="39" cy="13" r="4.2" fill="#38BDF8"/>
+  <circle cx="59" cy="31" r="3.8" fill="#FB7185"/>
+</svg>

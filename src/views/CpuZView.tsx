@@ -34,7 +34,7 @@ export const CpuZView: React.FC<Props> = ({ data, onRefresh }) => {
   if (!data) {
     return (
       <div className="view-container">
-        <div className="card">Lendo registradores e especificações CPU-Z...</div>
+        <div className="card">Lendo registradores e especificações da CPU...</div>
       </div>
     );
   }
@@ -84,7 +84,7 @@ export const CpuZView: React.FC<Props> = ({ data, onRefresh }) => {
       <div className="view-header">
         <div>
           <div className="view-title">
-            <Cpu size={20} color={crestColor} /> CPU-Z — Processador, Caches,
+            <Cpu size={20} color={crestColor} /> CPU — Processador, Caches,
             Placa-Mãe &amp; Memória
           </div>
           <div className="view-subtitle">

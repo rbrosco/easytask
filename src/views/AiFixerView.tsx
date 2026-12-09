@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Bot,
@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Send,
   Sparkles,
+  SquareTerminal,
   Terminal,
   Wrench,
   XCircle,
@@ -46,9 +47,16 @@ export const AiFixerView: React.FC<Props> = ({
   const [selectedAgent, setSelectedAgent] = useState<string>(() => {
     return localStorage.getItem("easytask-ai-agent") || "agy";
   });
+  const [selectedTerminal, setSelectedTerminal] = useState<string>(() => {
+    return localStorage.getItem("easytask-ai-terminal") || "";
+  });
+  const [selectedShell, setSelectedShell] = useState<string>(() => {
+    return localStorage.getItem("easytask-ai-shell") || "";
+  });
   const [customBinary, setCustomBinary] = useState<string>(() => {
     return localStorage.getItem("easytask-ai-custom-bin") || "";
   });
+  const [showUnavailableAgents, setShowUnavailableAgents] = useState(false);
 
   const [manualTitle, setManualTitle] = useState(initialDraft?.title ?? "");
   const [manualDetails, setManualDetails] = useState(
@@ -61,8 +69,63 @@ export const AiFixerView: React.FC<Props> = ({
   const [lastResult, setLastResult] = useState<AiFixResult | null>(null);
   const [showRawJournal, setShowRawJournal] = useState(false);
 
+  const agents = diagnostics?.agents ?? [];
+  const terminals = diagnostics?.terminals ?? [];
+  const shells = diagnostics?.shells ?? [];
+
+  const installedAgents = useMemo(
+    () => agents.filter((a) => a.available),
+    [agents]
+  );
+  const missingAgents = useMemo(
+    () => agents.filter((a) => !a.available),
+    [agents]
+  );
+
+  // Auto-select valid installed agent, terminal & shell when diagnostics arrive
+  useEffect(() => {
+    if (!diagnostics) return;
+
+    if (
+      installedAgents.length > 0 &&
+      !installedAgents.some((a) => a.id === selectedAgent) &&
+      !customBinary.trim()
+    ) {
+      const firstId = installedAgents[0].id;
+      setSelectedAgent(firstId);
+      localStorage.setItem("easytask-ai-agent", firstId);
+    }
+
+    if (
+      terminals.length > 0 &&
+      (!selectedTerminal || !terminals.some((t) => t.id === selectedTerminal))
+    ) {
+      const def = terminals.find((t) => t.is_default) ?? terminals[0];
+      setSelectedTerminal(def.id);
+      localStorage.setItem("easytask-ai-terminal", def.id);
+    }
+
+    if (
+      shells.length > 0 &&
+      (!selectedShell || !shells.some((s) => s.id === selectedShell))
+    ) {
+      const def = shells.find((s) => s.is_default) ?? shells[0];
+      setSelectedShell(def.id);
+      localStorage.setItem("easytask-ai-shell", def.id);
+    }
+  }, [
+    diagnostics,
+    installedAgents,
+    terminals,
+    shells,
+    selectedAgent,
+    selectedTerminal,
+    selectedShell,
+    customBinary,
+  ]);
+
   // Sync if user clicked "Corrigir com IA" from a failed toast
-  React.useEffect(() => {
+  useEffect(() => {
     if (initialDraft) {
       setManualTitle(initialDraft.title);
       setManualDetails(initialDraft.details);
@@ -73,6 +136,16 @@ export const AiFixerView: React.FC<Props> = ({
   const selectAgent = (id: string) => {
     setSelectedAgent(id);
     localStorage.setItem("easytask-ai-agent", id);
+  };
+
+  const selectTerminal = (id: string) => {
+    setSelectedTerminal(id);
+    localStorage.setItem("easytask-ai-terminal", id);
+  };
+
+  const selectShell = (id: string) => {
+    setSelectedShell(id);
+    localStorage.setItem("easytask-ai-shell", id);
   };
 
   const updateCustomBinary = (val: string) => {
@@ -93,8 +166,11 @@ export const AiFixerView: React.FC<Props> = ({
     return [...internal, ...sysIssues];
   }, [diagnostics, appErrors]);
 
+  const activeTermObj = terminals.find((t) => t.id === selectedTerminal);
+  const activeShellObj = shells.find((s) => s.id === selectedShell);
+
   const invokeFix = async (
-    mode: "inline" | "terminal",
+    mode: "inline" | "terminal" | "shell",
     title: string,
     details: string,
     note = ""
@@ -110,8 +186,10 @@ export const AiFixerView: React.FC<Props> = ({
     setRunningTarget(`${mode}:${title}`);
     try {
       const res = await api.runAiFix({
-        agentId: selectedAgent,
+        agentId: mode === "shell" ? "bash" : selectedAgent,
         customBinary: customBinary.trim() ? customBinary.trim() : null,
+        terminalId: selectedTerminal || null,
+        shellId: selectedShell || null,
         mode,
         issueTitle: title.trim(),
         issueDetails: details,
@@ -121,10 +199,10 @@ export const AiFixerView: React.FC<Props> = ({
       onToast({
         ok: res.ok,
         message: res.ok
-          ? mode === "terminal"
-            ? res.output
-            : `Diagnóstico concluído com ${res.agent_name}.`
-          : `Falha ao executar ${res.agent_name}: ${res.output.slice(0, 140)}`,
+          ? mode === "inline"
+            ? `Diagnóstico concluído com ${res.agent_name}.`
+            : res.output
+          : `Falha ao executar ${res.agent_name}: ${res.output.slice(0, 150)}`,
       });
     } finally {
       setRunning(false);
@@ -132,7 +210,7 @@ export const AiFixerView: React.FC<Props> = ({
     }
   };
 
-  const handleManualFix = (mode: "inline" | "terminal") => {
+  const handleManualFix = (mode: "inline" | "terminal" | "shell") => {
     const combinedDetails = [
       manualDetails.trim(),
       attachSysLogs && diagnostics?.recent_errors_log
@@ -158,49 +236,84 @@ export const AiFixerView: React.FC<Props> = ({
     }
   };
 
-  const agents = diagnostics?.agents ?? [];
+  const visibleAgents = showUnavailableAgents
+    ? agents
+    : installedAgents.length > 0
+    ? installedAgents
+    : agents;
 
   return (
     <div className="view-container">
       <div className="view-header">
         <div>
           <div className="view-title">
-            <Wrench size={20} color="#ff4d8d" /> Corrigir Erros com IA (Agy /
-            Claude)
+            <Wrench size={20} color="#ff4d8d" /> Corrigir Erros com IA &amp;
+            Terminal
           </div>
           <div className="view-subtitle">
-            Vincule o Antigravity CLI (<span className="mono">agy</span>) ou
-            Claude Code (<span className="mono">claude</span>) para diagnosticar
-            e corrigir erros atuais ou passados do sistema
+            Detecta automaticamente os agentes de IA, terminais e shells (Bash /
+            Zsh / Fish) instalados para diagnosticar e corrigir erros do sistema
           </div>
         </div>
-        <button className="btn" onClick={onRefresh}>
-          <RefreshCw size={13} /> Re-escanear Sistema
-        </button>
+        <div className="btn-row">
+          <button
+            className="btn btn-success"
+            disabled={running}
+            onClick={() =>
+              invokeFix(
+                "shell",
+                "Sessão interativa de diagnóstico do sistema",
+                diagnostics?.recent_errors_log ||
+                  "Terminal aberto pelo EasyTask para depuração."
+              )
+            }
+            title="Abre seu terminal e shell (Bash/Zsh/Fish) com os últimos logs carregados"
+          >
+            <SquareTerminal size={13} /> Abrir {activeShellObj?.name ?? "Bash"} (
+            {activeTermObj?.name ?? "Terminal"})
+          </button>
+          <button className="btn" onClick={onRefresh}>
+            <RefreshCw size={13} /> Re-escanear Sistema
+          </button>
+        </div>
       </div>
 
       <div className="view-scroll">
-        {/* Agent Linking Cards */}
+        {/* Detected AI Agents */}
         <div className="card">
           <div className="card-title">
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Bot size={14} color="#ff4d8d" /> Agente de IA Vinculado
+              <Bot size={14} color="#ff4d8d" /> Agentes de IA Detectados (
+              {installedAgents.length} instalados)
             </span>
-            <span className="badge badge-ai mono">
-              Ativo: {selectedAgent === "claude" ? "claude" : "agy"}
-            </span>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              <span className="badge badge-ai mono">
+                Ativo: {selectedAgent}
+              </span>
+              {missingAgents.length > 0 && (
+                <button
+                  className="btn btn-sm"
+                  onClick={() => setShowUnavailableAgents((v) => !v)}
+                >
+                  {showUnavailableAgents
+                    ? "Ocultar ausentes"
+                    : `Ver ausentes (${missingAgents.length})`}
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid-2" style={{ marginBottom: 10 }}>
-            {agents.map((a) => {
+            {visibleAgents.map((a) => {
               const isSelected = selectedAgent === a.id;
               return (
                 <div
                   key={a.id}
                   className="core-card"
                   style={{
-                    gap: 8,
+                    gap: 6,
                     cursor: "pointer",
+                    opacity: a.available ? 1 : 0.68,
                     borderColor: isSelected
                       ? "rgba(255, 77, 141, 0.65)"
                       : "var(--border)",
@@ -236,7 +349,7 @@ export const AiFixerView: React.FC<Props> = ({
                     </div>
                     <div style={{ display: "inline-flex", gap: 6 }}>
                       {isSelected && (
-                        <span className="badge badge-ai">Vinculado</span>
+                        <span className="badge badge-ai">Selecionado</span>
                       )}
                       <span
                         className={`badge ${
@@ -249,7 +362,11 @@ export const AiFixerView: React.FC<Props> = ({
                   </div>
                   <div
                     className="mono"
-                    style={{ fontSize: 11, color: "var(--text-secondary)" }}
+                    style={{
+                      fontSize: 11,
+                      color: "var(--text-secondary)",
+                      wordBreak: "break-all",
+                    }}
                   >
                     {a.path ?? `Binário '${a.binary}' não localizado no PATH`}
                   </div>
@@ -273,15 +390,122 @@ export const AiFixerView: React.FC<Props> = ({
             }}
           >
             <span style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-              Caminho personalizado (opcional):
+              Caminho personalizado do agente (opcional):
             </span>
             <input
               className="input mono"
               style={{ flex: "1 1 240px", height: 28, fontSize: 11.5 }}
               value={customBinary}
               onChange={(e) => updateCustomBinary(e.target.value)}
-              placeholder={`Deixe vazio para detectar '${selectedAgent}' automaticamente`}
+              placeholder={`Deixe vazio para usar '${selectedAgent}' detectado automaticamente`}
             />
+          </div>
+        </div>
+
+        {/* Detected Terminals & Shells (Bash / Zsh / Fish) */}
+        <div className="card">
+          <div className="card-title">
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Terminal size={14} color="#4cc2ff" /> Terminais &amp; Shells
+              Detectados nesta Máquina
+            </span>
+            <span className="badge badge-info mono">
+              {activeTermObj?.name ?? "Auto"} · {activeShellObj?.name ?? "Bash"}
+            </span>
+          </div>
+
+          <div className="grid-2">
+            {/* Terminals */}
+            <div className="core-card" style={{ gap: 8 }}>
+              <div
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  color: "var(--text-secondary)",
+                  textTransform: "uppercase",
+                  letterSpacing: 0.4,
+                }}
+              >
+                Emulador de Terminal ({terminals.length} encontrados)
+              </div>
+              {terminals.length === 0 ? (
+                <div style={{ fontSize: 12, color: "#f59e0b" }}>
+                  Nenhum terminal suportado detectado (ex: kitty, ghostty,
+                  alacritty, konsole, xterm).
+                </div>
+              ) : (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {terminals.map((t) => {
+                    const active = selectedTerminal === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        className={`btn btn-sm ${active ? "btn-primary" : ""}`}
+                        onClick={() => selectTerminal(t.id)}
+                        title={t.path}
+                      >
+                        <Terminal size={11} /> {t.name}
+                        {t.is_default ? " (padrão)" : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {activeTermObj && (
+                <div
+                  className="mono"
+                  style={{ fontSize: 10.5, color: "var(--text-muted)" }}
+                >
+                  Binário: {activeTermObj.path}
+                </div>
+              )}
+            </div>
+
+            {/* Shells */}
+            <div className="core-card" style={{ gap: 8 }}>
+              <div
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  color: "var(--text-secondary)",
+                  textTransform: "uppercase",
+                  letterSpacing: 0.4,
+                }}
+              >
+                Shell / Bash ({shells.length} encontrados)
+              </div>
+              {shells.length === 0 ? (
+                <div style={{ fontSize: 12, color: "#f59e0b" }}>
+                  Nenhum shell detectado no PATH.
+                </div>
+              ) : (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {shells.map((s) => {
+                    const active = selectedShell === s.id;
+                    return (
+                      <button
+                        key={s.id}
+                        className={`btn btn-sm ${active ? "btn-success" : ""}`}
+                        onClick={() => selectShell(s.id)}
+                        title={s.path}
+                      >
+                        <SquareTerminal size={11} /> {s.name}
+                        {s.is_default ? " ($SHELL)" : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {activeShellObj && (
+                <div
+                  className="mono"
+                  style={{ fontSize: 10.5, color: "var(--text-muted)" }}
+                >
+                  Binário: {activeShellObj.path} — inicia com ambiente limpo
+                  (compatível com AppImage)
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -383,9 +607,10 @@ export const AiFixerView: React.FC<Props> = ({
                         onClick={() =>
                           invokeFix("terminal", issue.title, issue.details)
                         }
-                        title={`Abre o terminal interativo com ${selectedAgent} já carregado para corrigir o erro`}
+                        title={`Abre ${activeTermObj?.name ?? "o terminal"} com ${selectedAgent} e ${activeShellObj?.name ?? "bash"}`}
                       >
-                        <Terminal size={12} /> Corrigir no Terminal
+                        <Terminal size={12} /> Corrigir no{" "}
+                        {activeTermObj?.name ?? "Terminal"}
                       </button>
                     </div>
                   </div>
@@ -474,8 +699,8 @@ export const AiFixerView: React.FC<Props> = ({
                   disabled={running}
                   onClick={() => handleManualFix("terminal")}
                 >
-                  <Terminal size={13} /> Abrir Sessão Interativa ({selectedAgent}
-                  )
+                  <Terminal size={13} /> Abrir no{" "}
+                  {activeTermObj?.name ?? "Terminal"} ({selectedAgent})
                 </button>
               </div>
             </div>

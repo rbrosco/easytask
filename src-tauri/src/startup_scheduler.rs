@@ -1,4 +1,4 @@
-use crate::cmd_util::hidden_cmd;
+use crate::cmd_util::{clean_host_cmd, hidden_cmd};
 use crate::models::{
     ActionResult, CronJobInfo, InstalledAppInfo, SchedulerSnapshot, StartupAppInfo,
     SystemdTimerInfo,
@@ -74,18 +74,18 @@ pub fn launch_application(command: &str, workdir: Option<&str>, as_root: bool) -
 
     #[cfg(unix)]
     let mut cmd = if as_root {
-        let mut c = hidden_cmd("pkexec");
+        let mut c = clean_host_cmd("pkexec");
         c.args(["sh", "-c", &clean]);
         c
     } else {
-        let mut c = hidden_cmd("sh");
+        let mut c = clean_host_cmd("sh");
         c.args(["-c", &clean]);
         c
     };
 
     #[cfg(target_os = "windows")]
     let mut cmd = if as_root {
-        let mut c = hidden_cmd("powershell");
+        let mut c = clean_host_cmd("powershell");
         c.args([
             "-NoProfile",
             "-Command",
@@ -93,7 +93,7 @@ pub fn launch_application(command: &str, workdir: Option<&str>, as_root: bool) -
         ]);
         c
     } else {
-        let mut c = hidden_cmd("cmd");
+        let mut c = clean_host_cmd("cmd");
         c.args(["/C", "start", "", &clean]);
         c
     };

@@ -781,10 +781,21 @@ pub struct SystemIssueInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetectedToolInfo {
+    pub id: String,
+    pub name: String,
+    pub binary: String,
+    pub path: String,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiagnosticsSnapshot {
     pub issues: Vec<SystemIssueInfo>,
     pub recent_errors_log: String,
     pub agents: Vec<AiCliAgentInfo>,
+    pub terminals: Vec<DetectedToolInfo>,
+    pub shells: Vec<DetectedToolInfo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

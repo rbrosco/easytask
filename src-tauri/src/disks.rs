@@ -410,7 +410,7 @@ pub fn open_mount_point(path: &str) -> ActionResult {
         .spawn();
 
     #[cfg(not(target_os = "windows"))]
-    let res = hidden_cmd("xdg-open")
+    let res = crate::cmd_util::clean_host_cmd("xdg-open")
         .arg(path)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

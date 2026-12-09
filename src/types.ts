@@ -734,10 +734,20 @@ export interface SystemIssueInfo {
   timestamp: string;
 }
 
+export interface DetectedToolInfo {
+  id: string;
+  name: string;
+  binary: string;
+  path: string;
+  is_default: boolean;
+}
+
 export interface DiagnosticsSnapshot {
   issues: SystemIssueInfo[];
   recent_errors_log: string;
   agents: AiCliAgentInfo[];
+  terminals: DetectedToolInfo[];
+  shells: DetectedToolInfo[];
 }
 
 export interface AiFixResult {

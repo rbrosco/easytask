@@ -87,7 +87,7 @@ export const GpuZView: React.FC<Props> = ({ gpus, onRefresh }) => {
     return (
       <div className="view-container">
         <div className="view-header">
-          <div className="view-title">GPU-Z — Diagnóstico Gráfico</div>
+          <div className="view-title">GPU — Diagnóstico Gráfico</div>
           <button className="btn" onClick={onRefresh}>
             <RefreshCw size={13} /> Atualizar
           </button>
@@ -131,7 +131,7 @@ export const GpuZView: React.FC<Props> = ({ gpus, onRefresh }) => {
       <div className="view-header">
         <div>
           <div className="view-title">
-            <Monitor size={20} color={vendorColor} /> GPU-Z — Especificações,
+            <Monitor size={20} color={vendorColor} /> GPU — Especificações,
             Sensores, APIs &amp; Codecs
           </div>
           <div className="view-subtitle">

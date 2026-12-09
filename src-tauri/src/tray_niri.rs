@@ -79,6 +79,20 @@ pub fn current_app_exec_path() -> String {
         .unwrap_or_else(|_| "easytask".to_string())
 }
 
+fn show_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+fn hide_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.hide();
+    }
+}
+
 fn toggle_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let visible = win.is_visible().unwrap_or(true);
@@ -93,26 +107,27 @@ fn toggle_main_window(app: &AppHandle) {
 }
 
 fn show_and_navigate(app: &AppHandle, tab: &str) {
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.show();
-        let _ = win.unminimize();
-        let _ = win.set_focus();
-    }
+    show_main_window(app);
     let _ = app.emit("tray-navigate", tab);
 }
 
 fn build_tray_icon(app: &AppHandle) -> Result<(), String> {
-    if let Some(existing) = app.tray_by_id(TRAY_ID) {
-        existing
-            .set_visible(true)
-            .map_err(|e| format!("Falha ao exibir ícone na bandeja: {}", e))?;
+    if app.tray_by_id(TRAY_ID).is_some() {
         return Ok(());
     }
 
-    let item_toggle = MenuItem::with_id(
+    let item_show = MenuItem::with_id(
         app,
-        "tray_toggle",
-        "Mostrar / Ocultar EasyTask",
+        "tray_show",
+        "Abrir / Mostrar EasyTask",
+        true,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+    let item_hide = MenuItem::with_id(
+        app,
+        "tray_hide",
+        "Ocultar para Bandeja",
         true,
         None::<&str>,
     )
@@ -122,10 +137,14 @@ fn build_tray_icon(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let item_perf = MenuItem::with_id(app, "nav_performance", "Desempenho", true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let item_aida = MenuItem::with_id(
+    let item_cpu = MenuItem::with_id(app, "nav_cpuz", "CPU — Processador", true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let item_gpu = MenuItem::with_id(app, "nav_gpuz", "GPU — Placa de Vídeo", true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let item_sensors = MenuItem::with_id(
         app,
         "nav_aida64",
-        "AIDA64 — Sensores & Stress",
+        "Sensores & Stress",
         true,
         None::<&str>,
     )
@@ -133,7 +152,7 @@ fn build_tray_icon(app: &AppHandle) -> Result<(), String> {
     let item_fixer = MenuItem::with_id(
         app,
         "nav_aifixer",
-        "Corrigir Erros com IA (Agy/Claude)",
+        "Corrigir Erros com IA",
         true,
         None::<&str>,
     )
@@ -153,11 +172,14 @@ fn build_tray_icon(app: &AppHandle) -> Result<(), String> {
     let menu = Menu::with_items(
         app,
         &[
-            &item_toggle,
+            &item_show,
+            &item_hide,
             &sep1,
             &item_procs,
             &item_perf,
-            &item_aida,
+            &item_cpu,
+            &item_gpu,
+            &item_sensors,
             &item_fixer,
             &item_settings,
             &sep2,
@@ -166,18 +188,23 @@ fn build_tray_icon(app: &AppHandle) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
 
-    let icon = Image::from_bytes(include_bytes!("../icons/32x32.png"))
+    // Dedicated transparent high-contrast 64x64 tray pulse icon (crisp on dark & light bars)
+    let icon = Image::from_bytes(include_bytes!("../icons/tray-icon.png"))
         .map_err(|e| format!("Falha ao carregar ícone da bandeja: {}", e))?;
 
-    TrayIconBuilder::with_id(TRAY_ID)
+    let builder = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .tooltip("EasyTask — Monitor de Sistema & Hardware")
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        // On Linux AppIndicator/SNI, menu-on-click is the native standard; on Windows left-click toggles window
+        .show_menu_on_left_click(cfg!(unix))
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "tray_toggle" => toggle_main_window(app),
+            "tray_show" => show_main_window(app),
+            "tray_hide" => hide_main_window(app),
             "nav_processes" => show_and_navigate(app, "processes"),
             "nav_performance" => show_and_navigate(app, "performance"),
+            "nav_cpuz" => show_and_navigate(app, "cpuz"),
+            "nav_gpuz" => show_and_navigate(app, "gpuz"),
             "nav_aida64" => show_and_navigate(app, "aida64"),
             "nav_aifixer" => show_and_navigate(app, "aifixer"),
             "nav_settings" => show_and_navigate(app, "settings"),
@@ -193,7 +220,9 @@ fn build_tray_icon(app: &AppHandle) -> Result<(), String> {
             {
                 toggle_main_window(tray.app_handle());
             }
-        })
+        });
+
+    builder
         .build(app)
         .map_err(|e| format!("Falha ao criar ícone na barra de notificação: {}", e))?;
 
@@ -206,6 +235,20 @@ pub fn init_tray_on_startup(app: &AppHandle) {
     MINIMIZE_TO_TRAY.store(saved.minimize_to_tray, Ordering::Relaxed);
     if saved.tray_enabled {
         let _ = build_tray_icon(app);
+    }
+}
+
+pub fn hide_to_tray(app: &AppHandle) -> ActionResult {
+    if !TRAY_ENABLED.load(Ordering::Relaxed) {
+        let res = set_tray_enabled(app, true);
+        if !res.ok {
+            return res;
+        }
+    }
+    hide_main_window(app);
+    ActionResult {
+        ok: true,
+        message: "EasyTask ocultado na barra de notificação.".to_string(),
     }
 }
 
@@ -229,12 +272,13 @@ pub fn set_tray_enabled(app: &AppHandle, enabled: bool) -> ActionResult {
             },
         }
     } else {
-        if let Some(tray) = app.tray_by_id(TRAY_ID) {
-            let _ = tray.set_visible(false);
+        // Properly destroy the tray icon so Linux SNI hosts (Noctalia/Waybar) remove the slot completely
+        if let Some(removed) = app.remove_tray_by_id(TRAY_ID) {
+            let _ = removed.set_visible(false);
         }
         ActionResult {
             ok: true,
-            message: "Ícone da barra de notificação desativado.".to_string(),
+            message: "Ícone removido da barra de notificação.".to_string(),
         }
     }
 }
