@@ -2,9 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ActionResult,
   Aida64Snapshot,
+  AiFixResult,
   AiRadarSnapshot,
   CpuBenchmarkResult,
   CpuZInfo,
+  DiagnosticsSnapshot,
   DisksSnapshot,
   GpuZInfo,
   InstalledAppInfo,
@@ -20,6 +22,8 @@ import type {
   StartupAppInfo,
   StressConfig,
   StressSnapshot,
+  TrayNiriStatus,
+  UpdateCheckResult,
   UserResourceSummary,
 } from "./types";
 
@@ -107,4 +111,38 @@ export const api = {
     invoke<ActionResult>("toggle_cron_job", { index }),
   removeCronJob: (index: number) =>
     invoke<ActionResult>("remove_cron_job", { index }),
+
+  // Updates
+  checkForUpdates: () => invoke<UpdateCheckResult>("check_for_updates"),
+  downloadAndApplyUpdate: (downloadUrl: string, assetName: string) =>
+    invoke<ActionResult>("download_and_apply_update", {
+      downloadUrl,
+      assetName,
+    }),
+  openUrlInBrowser: (url: string) =>
+    invoke<ActionResult>("open_url_in_browser", { url }),
+  restartApplication: () => invoke<ActionResult>("restart_application"),
+
+  // AI Troubleshooter (agy / claude)
+  getSystemDiagnostics: () =>
+    invoke<DiagnosticsSnapshot>("get_system_diagnostics"),
+  runAiFix: (params: {
+    agentId: string;
+    customBinary: string | null;
+    mode: "inline" | "terminal";
+    issueTitle: string;
+    issueDetails: string;
+    userNote: string;
+  }) => invoke<AiFixResult>("run_ai_fix", params),
+
+  // System Tray & Niri
+  getTrayNiriStatus: () => invoke<TrayNiriStatus>("get_tray_niri_status"),
+  setTrayEnabled: (enabled: boolean) =>
+    invoke<ActionResult>("set_tray_enabled", { enabled }),
+  setMinimizeToTray: (enabled: boolean) =>
+    invoke<ActionResult>("set_minimize_to_tray", { enabled }),
+  toggleNiriAutostart: (enable: boolean) =>
+    invoke<ActionResult>("toggle_niri_autostart", { enable }),
+  toggleXdgAutostart: (enable: boolean) =>
+    invoke<ActionResult>("toggle_xdg_autostart", { enable }),
 };

@@ -1,5 +1,6 @@
 pub mod aida64;
 pub mod ai_detector;
+pub mod ai_fixer;
 pub mod cmd_util;
 pub mod cpuz;
 pub mod disks;
@@ -14,6 +15,8 @@ pub mod service_classifier;
 pub mod services;
 pub mod startup_scheduler;
 pub mod stress_bench;
+pub mod tray_niri;
+pub mod updater;
 pub mod users;
 
 use disks::DiskDetailState;
@@ -22,7 +25,7 @@ use network::NetRateState;
 use performance::TelemetryRates;
 use std::sync::Mutex;
 use sysinfo::{Disks, Networks, System};
-use tauri::State;
+use tauri::{AppHandle, State, WindowEvent};
 
 pub struct AppState {
     pub sys: Mutex<System>,
@@ -374,10 +377,130 @@ fn remove_cron_job(index: usize) -> ActionResult {
     startup_scheduler::remove_cron_job(index)
 }
 
+// ---------- UPDATER ----------
+
+#[tauri::command]
+async fn check_for_updates() -> UpdateCheckResult {
+    tauri::async_runtime::spawn_blocking(updater::check_for_updates)
+        .await
+        .unwrap_or_else(|_| UpdateCheckResult {
+            current_version: env!("CARGO_PKG_VERSION").to_string(),
+            latest_version: env!("CARGO_PKG_VERSION").to_string(),
+            update_available: false,
+            release_title: String::new(),
+            release_notes: String::new(),
+            release_url: "https://github.com/rbrosco/easytask/releases".to_string(),
+            published_at: String::new(),
+            asset_name: None,
+            asset_download_url: None,
+            asset_size_bytes: None,
+            running_as_appimage: false,
+            error: Some("Erro interno ao verificar atualizações.".to_string()),
+        })
+}
+
+#[tauri::command]
+async fn download_and_apply_update(download_url: String, asset_name: String) -> ActionResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        updater::download_and_apply_update(&download_url, &asset_name)
+    })
+    .await
+    .unwrap_or(ActionResult {
+        ok: false,
+        message: "Erro interno ao baixar atualização.".to_string(),
+    })
+}
+
+#[tauri::command]
+fn open_url_in_browser(url: String) -> ActionResult {
+    updater::open_url_in_browser(&url)
+}
+
+#[tauri::command]
+fn restart_application(app: AppHandle) -> ActionResult {
+    updater::restart_application(&app)
+}
+
+// ---------- AI TROUBLESHOOTER (AGY / CLAUDE) ----------
+
+#[tauri::command]
+fn get_system_diagnostics(state: State<'_, AppState>) -> DiagnosticsSnapshot {
+    let mut sys = state.sys.lock().unwrap();
+    ai_fixer::collect_system_diagnostics(&mut sys)
+}
+
+#[tauri::command]
+async fn run_ai_fix(
+    agent_id: String,
+    custom_binary: Option<String>,
+    mode: String,
+    issue_title: String,
+    issue_details: String,
+    user_note: String,
+) -> AiFixResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        ai_fixer::run_ai_fix(
+            &agent_id,
+            custom_binary.as_deref(),
+            &mode,
+            &issue_title,
+            &issue_details,
+            &user_note,
+        )
+    })
+    .await
+    .unwrap_or(AiFixResult {
+        ok: false,
+        agent_name: "Agente IA".to_string(),
+        mode: "inline".to_string(),
+        output: "Erro interno ao executar o agente de IA.".to_string(),
+        command_preview: String::new(),
+    })
+}
+
+// ---------- SYSTEM TRAY & NIRI INTEGRATION ----------
+
+#[tauri::command]
+fn get_tray_niri_status() -> TrayNiriStatus {
+    tray_niri::get_tray_niri_status()
+}
+
+#[tauri::command]
+fn set_tray_enabled(app: AppHandle, enabled: bool) -> ActionResult {
+    tray_niri::set_tray_enabled(&app, enabled)
+}
+
+#[tauri::command]
+fn set_minimize_to_tray(enabled: bool) -> ActionResult {
+    tray_niri::set_minimize_to_tray(enabled)
+}
+
+#[tauri::command]
+fn toggle_niri_autostart(enable: bool) -> ActionResult {
+    tray_niri::toggle_niri_autostart(enable)
+}
+
+#[tauri::command]
+fn toggle_xdg_autostart(enable: bool) -> ActionResult {
+    tray_niri::toggle_xdg_autostart(enable)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::new())
+        .setup(|app| {
+            tray_niri::init_tray_on_startup(app.handle());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if tray_niri::should_minimize_to_tray() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_processes,
             kill_process,
@@ -419,7 +542,18 @@ pub fn run() {
             get_scheduler,
             add_cron_job,
             toggle_cron_job,
-            remove_cron_job
+            remove_cron_job,
+            check_for_updates,
+            download_and_apply_update,
+            open_url_in_browser,
+            restart_application,
+            get_system_diagnostics,
+            run_ai_fix,
+            get_tray_niri_status,
+            set_tray_enabled,
+            set_minimize_to_tray,
+            toggle_niri_autostart,
+            toggle_xdg_autostart
         ])
         .run(tauri::generate_context!())
         .expect("Erro ao executar EasyTask");
@@ -554,6 +688,18 @@ mod tests {
         let installed = startup_scheduler::list_installed_apps();
         let startup = startup_scheduler::list_startup_apps();
         let sched = startup_scheduler::get_scheduler_snapshot();
+        let agents = ai_fixer::detect_ai_agents();
+        let tray_st = tray_niri::get_tray_niri_status();
+        println!(
+            "AI AGENTS: {:?} | TRAY/NIRI: is_niri={} de={} sni={:?}",
+            agents
+                .iter()
+                .map(|a| format!("{}={:?}", a.id, a.path))
+                .collect::<Vec<_>>(),
+            tray_st.is_niri,
+            tray_st.desktop_env,
+            tray_st.sni_host_detected
+        );
 
         println!(
             "OK! Procs={} | PerfDisks={} ({:?}) | DetailDisks={} | InstalledApps={} | StartupApps={} | CronJobs={} | Timers={}",

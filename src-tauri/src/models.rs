@@ -743,3 +743,69 @@ pub struct SchedulerSnapshot {
     pub systemd_timers: Vec<SystemdTimerInfo>,
     pub crontab_available: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_title: String,
+    pub release_notes: String,
+    pub release_url: String,
+    pub published_at: String,
+    pub asset_name: Option<String>,
+    pub asset_download_url: Option<String>,
+    pub asset_size_bytes: Option<u64>,
+    pub running_as_appimage: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiCliAgentInfo {
+    pub id: String,       // "agy" | "claude"
+    pub name: String,     // "Antigravity CLI (agy)" | "Claude Code (claude)"
+    pub binary: String,
+    pub path: Option<String>,
+    pub available: bool,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemIssueInfo {
+    pub id: String,
+    pub severity: String, // "crit" | "warn" | "info"
+    pub source: String,
+    pub title: String,
+    pub details: String,
+    pub timestamp: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiagnosticsSnapshot {
+    pub issues: Vec<SystemIssueInfo>,
+    pub recent_errors_log: String,
+    pub agents: Vec<AiCliAgentInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiFixResult {
+    pub ok: bool,
+    pub agent_name: String,
+    pub mode: String, // "inline" | "terminal"
+    pub output: String,
+    pub command_preview: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrayNiriStatus {
+    pub tray_enabled: bool,
+    pub minimize_to_tray: bool,
+    pub desktop_env: String,
+    pub display_server: String,
+    pub is_niri: bool,
+    pub niri_config_path: Option<String>,
+    pub niri_autostart_enabled: bool,
+    pub xdg_autostart_enabled: bool,
+    pub sni_host_detected: Option<String>,
+    pub app_exec_path: String,
+}

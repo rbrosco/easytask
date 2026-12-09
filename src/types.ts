@@ -701,6 +701,66 @@ export interface SchedulerSnapshot {
   crontab_available: boolean;
 }
 
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  release_title: string;
+  release_notes: string;
+  release_url: string;
+  published_at: string;
+  asset_name: string | null;
+  asset_download_url: string | null;
+  asset_size_bytes: number | null;
+  running_as_appimage: boolean;
+  error: string | null;
+}
+
+export interface AiCliAgentInfo {
+  id: string;
+  name: string;
+  binary: string;
+  path: string | null;
+  available: boolean;
+  version: string;
+}
+
+export interface SystemIssueInfo {
+  id: string;
+  severity: "crit" | "warn" | "info" | string;
+  source: string;
+  title: string;
+  details: string;
+  timestamp: string;
+}
+
+export interface DiagnosticsSnapshot {
+  issues: SystemIssueInfo[];
+  recent_errors_log: string;
+  agents: AiCliAgentInfo[];
+}
+
+export interface AiFixResult {
+  ok: boolean;
+  agent_name: string;
+  mode: string;
+  output: string;
+  command_preview: string;
+}
+
+export interface TrayNiriStatus {
+  tray_enabled: boolean;
+  minimize_to_tray: boolean;
+  desktop_env: string;
+  display_server: string;
+  is_niri: boolean;
+  niri_config_path: string | null;
+  niri_autostart_enabled: boolean;
+  xdg_autostart_enabled: boolean;
+  sni_host_detected: string | null;
+  app_exec_path: string;
+}
+
 export type NavTab =
   | "processes"
   | "performance"
@@ -713,4 +773,6 @@ export type NavTab =
   | "ai"
   | "rgb"
   | "services"
-  | "users";
+  | "users"
+  | "aifixer"
+  | "settings";

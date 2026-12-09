@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
   Activity,
   AlertTriangle,
+  ArrowUpCircle,
   Brain,
   ChevronDown,
   Cog,
@@ -18,10 +20,12 @@ import {
   Plus,
   Rocket,
   Search,
+  Settings,
   Shield,
   Sun,
   Timer,
   Users,
+  Wrench,
   X,
 } from "lucide-react";
 import { api } from "./api";
@@ -30,6 +34,7 @@ import type {
   Aida64Snapshot,
   AiRadarSnapshot,
   CpuZInfo,
+  DiagnosticsSnapshot,
   DisksSnapshot,
   GpuZInfo,
   InstalledAppInfo,
@@ -41,6 +46,8 @@ import type {
   SchedulerSnapshot,
   ServiceInfo,
   StartupAppInfo,
+  TrayNiriStatus,
+  UpdateCheckResult,
   UserResourceSummary,
 } from "./types";
 import { ProcessesView } from "./views/ProcessesView";
@@ -55,6 +62,8 @@ import { AiRadarView } from "./views/AiRadarView";
 import { RgbView } from "./views/RgbView";
 import { ServicesView } from "./views/ServicesView";
 import { UsersView } from "./views/UsersView";
+import { AiFixerView, type AppErrorLog } from "./views/AiFixerView";
+import { SettingsView } from "./views/SettingsView";
 import { formatBytes, formatMbps, formatUptime } from "./utils/format";
 
 interface ToastItem {
@@ -171,6 +180,17 @@ export const App: React.FC = () => {
   const [services, setServices] = useState<ServiceInfo[]>([]);
   const [serviceScope, setServiceScope] = useState<"system" | "user">("system");
   const [users, setUsers] = useState<UserResourceSummary[]>([]);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsSnapshot | null>(
+    null
+  );
+  const [appErrors, setAppErrors] = useState<AppErrorLog[]>([]);
+  const [aiDraft, setAiDraft] = useState<{
+    title: string;
+    details: string;
+  } | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [trayStatus, setTrayStatus] = useState<TrayNiriStatus | null>(null);
 
   const pushToast = useCallback((res: ActionResult) => {
     const id = Date.now() + Math.random();
@@ -178,9 +198,16 @@ export const App: React.FC = () => {
       ...prev.slice(-3),
       { id, ok: res.ok, message: res.message },
     ]);
+    if (!res.ok) {
+      const time = new Date().toLocaleTimeString("pt-BR");
+      setAppErrors((prev) => [
+        { id: String(id), timestamp: time, message: res.message },
+        ...prev.slice(0, 14),
+      ]);
+    }
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
+    }, res.ok ? 4500 : 7500);
   }, []);
 
   const refreshProcesses = useCallback(async () => {
@@ -338,6 +365,70 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const refreshDiagnostics = useCallback(async () => {
+    try {
+      setDiagnostics(await api.getSystemDiagnostics());
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const refreshTrayStatus = useCallback(async () => {
+    try {
+      setTrayStatus(await api.getTrayNiriStatus());
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const runCheckUpdates = useCallback(
+    async (notifyIfCurrent = false) => {
+      setCheckingUpdate(true);
+      try {
+        const res = await api.checkForUpdates();
+        setUpdateInfo(res);
+        if (res.update_available) {
+          pushToast({
+            ok: true,
+            message: `Nova versão v${res.latest_version} disponível no GitHub! Abra "Bandeja & Updates" para atualizar.`,
+          });
+        } else if (notifyIfCurrent) {
+          pushToast({
+            ok: !res.error,
+            message:
+              res.error ??
+              `EasyTask já está atualizado (v${res.current_version}).`,
+          });
+        }
+      } catch {
+        /* ignore */
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [pushToast]
+  );
+
+  // Startup: listen to tray navigation events + check updates silently + load tray status
+  useEffect(() => {
+    refreshTrayStatus();
+    runCheckUpdates(false);
+    let unlisten: (() => void) | null = null;
+    listen<string>("tray-navigate", (ev) => {
+      const target = ev.payload as NavTab;
+      if (target) setTab(target);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {
+        /* ignore outside tauri */
+      });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [refreshTrayStatus, runCheckUpdates]);
+
   // Configurable Heartbeat
   useEffect(() => {
     refreshPerformance();
@@ -378,6 +469,8 @@ export const App: React.FC = () => {
     else if (tab === "rgb") refreshRgb();
     else if (tab === "services") refreshServices();
     else if (tab === "users") refreshUsers();
+    else if (tab === "aifixer") refreshDiagnostics();
+    else if (tab === "settings") refreshTrayStatus();
   }, [
     tab,
     refreshProcesses,
@@ -391,6 +484,8 @@ export const App: React.FC = () => {
     refreshRgb,
     refreshServices,
     refreshUsers,
+    refreshDiagnostics,
+    refreshTrayStatus,
   ]);
 
   useEffect(() => {
@@ -567,6 +662,17 @@ export const App: React.FC = () => {
             )}
           </div>
 
+          {updateInfo?.update_available && (
+            <button
+              className="status-pill update-ready"
+              onClick={() => setTab("settings")}
+              title={`Nova versão v${updateInfo.latest_version} disponível — clique para atualizar`}
+            >
+              <ArrowUpCircle size={12} />
+              <span>v{updateInfo.latest_version}</span>
+            </button>
+          )}
+
           {hungCount > 0 && (
             <button
               className="status-pill hung-alert"
@@ -713,6 +819,37 @@ export const App: React.FC = () => {
             <Palette size={16} />
             <span className="nav-label">Controle RGB</span>
           </button>
+
+          <div className="nav-section-label">Automação &amp; App</div>
+          <button
+            className={`nav-item ai-tab ${tab === "aifixer" ? "active" : ""}`}
+            onClick={() => setTab("aifixer")}
+            title="Vincular agy ou claude para diagnosticar e corrigir erros"
+          >
+            <Wrench size={16} color="#ff4d8d" />
+            <span className="nav-label">Corrigir com IA</span>
+            {(appErrors.length > 0 ||
+              (diagnostics?.issues.filter((i) => i.severity === "crit").length ??
+                0) > 0) && (
+              <span className="nav-badge danger">
+                {appErrors.length +
+                  (diagnostics?.issues.filter((i) => i.severity === "crit")
+                    .length ?? 0)}
+              </span>
+            )}
+          </button>
+
+          <button
+            className={`nav-item ${tab === "settings" ? "active" : ""}`}
+            onClick={() => setTab("settings")}
+            title="Ícone na barra de notificação, Niri e atualizações"
+          >
+            <Settings size={16} />
+            <span className="nav-label">Bandeja &amp; Updates</span>
+            {updateInfo?.update_available && (
+              <span className="nav-badge ai">Novo</span>
+            )}
+          </button>
         </aside>
 
         <main className="main-content">
@@ -797,6 +934,26 @@ export const App: React.FC = () => {
             <UsersView
               users={users}
               onRefresh={refreshUsers}
+              onToast={pushToast}
+            />
+          )}
+          {tab === "aifixer" && (
+            <AiFixerView
+              diagnostics={diagnostics}
+              appErrors={appErrors}
+              initialDraft={aiDraft}
+              onClearInitialDraft={() => setAiDraft(null)}
+              onRefresh={refreshDiagnostics}
+              onToast={pushToast}
+            />
+          )}
+          {tab === "settings" && (
+            <SettingsView
+              updateInfo={updateInfo}
+              checkingUpdate={checkingUpdate}
+              trayStatus={trayStatus}
+              onCheckUpdates={() => runCheckUpdates(true)}
+              onRefreshTray={refreshTrayStatus}
               onToast={pushToast}
             />
           )}
@@ -929,7 +1086,22 @@ export const App: React.FC = () => {
         <div className="toast-stack">
           {toasts.map((t) => (
             <div key={t.id} className={`toast ${t.ok ? "ok" : "err"}`}>
-              {t.message}
+              <span style={{ flex: 1 }}>{t.message}</span>
+              {!t.ok && (
+                <button
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    setAiDraft({
+                      title: "Erro ao executar ação no EasyTask",
+                      details: t.message,
+                    });
+                    setTab("aifixer");
+                  }}
+                  title="Enviar este erro para o agy ou claude corrigir"
+                >
+                  <Wrench size={11} /> Corrigir com IA
+                </button>
+              )}
             </div>
           ))}
         </div>
