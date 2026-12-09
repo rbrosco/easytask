@@ -458,6 +458,26 @@ body,
   text-align: left;
   transition: background 0.12s, color 0.12s;
   white-space: nowrap;
+  min-width: 0;
+  width: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.nav-item > svg {
+  flex-shrink: 0;
+}
+
+.nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar.collapsed .nav-item {
+  justify-content: center;
+  padding: 0;
 }
 
 .nav-item:hover {
@@ -488,6 +508,7 @@ body,
 
 .nav-badge {
   margin-left: auto;
+  flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 10.5px;
   padding: 1px 6px;
@@ -542,6 +563,11 @@ body,
   flex-direction: column;
   gap: 12px;
   padding-right: 4px;
+}
+
+.view-scroll > *,
+.perf-detail > * {
+  flex-shrink: 0;
 }
 
 .view-header {
@@ -722,7 +748,8 @@ body,
   min-width: 0;
   width: 100%;
   max-width: 100%;
-  overflow: hidden;
+  flex-shrink: 0;
+  overflow-x: hidden;
 }
 
 .card-title {
@@ -786,7 +813,8 @@ body,
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  overflow: hidden;
+  flex-shrink: 0;
+  overflow-x: hidden;
 }
 
 .kpi-label {
@@ -1124,7 +1152,8 @@ body,
   gap: 5px;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  flex-shrink: 0;
+  overflow-x: hidden;
 }
 
 /* RGB Virtual LED Strip */
@@ -1220,6 +1249,7 @@ body,
   gap: 10px;
   min-width: 0;
   width: 100%;
+  flex-shrink: 0;
   overflow: hidden;
 }
 

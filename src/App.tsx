@@ -58,11 +58,11 @@ import { CpuZView } from "./views/CpuZView";
 import { GpuZView } from "./views/GpuZView";
 import { Aida64View } from "./views/Aida64View";
 import { NetworkView } from "./views/NetworkView";
-import { AiRadarView } from "./views/AiRadarView";
+import { AiHubView, type AiSubTab } from "./views/AiHubView";
 import { RgbView } from "./views/RgbView";
 import { ServicesView } from "./views/ServicesView";
 import { UsersView } from "./views/UsersView";
-import { AiFixerView, type AppErrorLog } from "./views/AiFixerView";
+import type { AppErrorLog } from "./views/AiFixerView";
 import { SettingsView } from "./views/SettingsView";
 import { formatBytes, formatMbps, formatUptime } from "./utils/format";
 
@@ -116,6 +116,7 @@ const REFRESH_OPTIONS = [
 
 export const App: React.FC = () => {
   const [tab, setTab] = useState<NavTab>("processes");
+  const [aiSubTab, setAiSubTab] = useState<AiSubTab>("radar");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.innerWidth < 960
   );
@@ -430,8 +431,13 @@ export const App: React.FC = () => {
     runCheckUpdates(false);
     let unlisten: (() => void) | null = null;
     listen<string>("tray-navigate", (ev) => {
-      const target = ev.payload as NavTab;
-      if (target) setTab(target);
+      const target = ev.payload;
+      if (target === "aifixer") {
+        setAiSubTab("fixer");
+        setTab("ai");
+      } else if (target) {
+        setTab(target as NavTab);
+      }
     })
       .then((fn) => {
         unlisten = fn;
@@ -480,11 +486,13 @@ export const App: React.FC = () => {
     else if (tab === "gpuz") refreshGpuZ();
     else if (tab === "aida64") refreshAida64();
     else if (tab === "network") refreshNetwork();
-    else if (tab === "ai") refreshAiRadar();
+    else if (tab === "ai") {
+      refreshAiRadar();
+      refreshDiagnostics();
+    }
     else if (tab === "rgb") refreshRgb();
     else if (tab === "services") refreshServices();
     else if (tab === "users") refreshUsers();
-    else if (tab === "aifixer") refreshDiagnostics();
     else if (tab === "settings") refreshTrayStatus();
   }, [
     tab,
@@ -704,8 +712,11 @@ export const App: React.FC = () => {
 
           <button
             className={`status-pill ${aiCount > 0 ? "ai-active" : ""}`}
-            onClick={() => setTab("ai")}
-            title="Clique para abrir o Radar de Inteligência Artificial"
+            onClick={() => {
+              setAiSubTab("radar");
+              setTab("ai");
+            }}
+            title="Clique para abrir a Central de Inteligência Artificial"
           >
             <span className="pulse-dot" />
             <Brain size={12} />
@@ -822,11 +833,32 @@ export const App: React.FC = () => {
           <button
             className={`nav-item ai-tab ${tab === "ai" ? "active" : ""}`}
             onClick={() => setTab("ai")}
-            title="Radar de IA"
+            title="Central de IA — Radar de IA & Corrigir Erros com IA (agy/claude/bash)"
           >
-            <Brain size={16} color={aiCount > 0 ? "#ff4d8d" : undefined} />
-            <span className="nav-label">Radar de IA</span>
-            {aiCount > 0 && <span className="nav-badge ai">{aiCount}</span>}
+            <Brain
+              size={16}
+              color={
+                aiCount > 0 ||
+                appErrors.length > 0 ||
+                (diagnostics?.issues.filter((i) => i.severity === "crit")
+                  .length ?? 0) > 0
+                  ? "#ff4d8d"
+                  : undefined
+              }
+            />
+            <span className="nav-label">Central de IA</span>
+            {appErrors.length +
+              (diagnostics?.issues.filter((i) => i.severity === "crit")
+                .length ?? 0) >
+            0 ? (
+              <span className="nav-badge danger">
+                {appErrors.length +
+                  (diagnostics?.issues.filter((i) => i.severity === "crit")
+                    .length ?? 0)}
+              </span>
+            ) : (
+              aiCount > 0 && <span className="nav-badge ai">{aiCount}</span>
+            )}
           </button>
 
           <button
@@ -838,25 +870,7 @@ export const App: React.FC = () => {
             <span className="nav-label">Controle RGB</span>
           </button>
 
-          <div className="nav-section-label">Automação &amp; App</div>
-          <button
-            className={`nav-item ai-tab ${tab === "aifixer" ? "active" : ""}`}
-            onClick={() => setTab("aifixer")}
-            title="Vincular agy ou claude para diagnosticar e corrigir erros"
-          >
-            <Wrench size={16} color="#ff4d8d" />
-            <span className="nav-label">Corrigir com IA</span>
-            {(appErrors.length > 0 ||
-              (diagnostics?.issues.filter((i) => i.severity === "crit").length ??
-                0) > 0) && (
-              <span className="nav-badge danger">
-                {appErrors.length +
-                  (diagnostics?.issues.filter((i) => i.severity === "crit")
-                    .length ?? 0)}
-              </span>
-            )}
-          </button>
-
+          <div className="nav-section-label">Aplicativo</div>
           <button
             className={`nav-item ${tab === "settings" ? "active" : ""}`}
             onClick={() => setTab("settings")}
@@ -924,9 +938,16 @@ export const App: React.FC = () => {
             />
           )}
           {tab === "ai" && (
-            <AiRadarView
+            <AiHubView
+              subTab={aiSubTab}
+              onSubTabChange={setAiSubTab}
               radar={aiRadar}
-              onRefresh={refreshAiRadar}
+              diagnostics={diagnostics}
+              appErrors={appErrors}
+              initialDraft={aiDraft}
+              onClearInitialDraft={() => setAiDraft(null)}
+              onRefreshRadar={refreshAiRadar}
+              onRefreshDiagnostics={refreshDiagnostics}
               onToast={pushToast}
             />
           )}
@@ -952,16 +973,6 @@ export const App: React.FC = () => {
             <UsersView
               users={users}
               onRefresh={refreshUsers}
-              onToast={pushToast}
-            />
-          )}
-          {tab === "aifixer" && (
-            <AiFixerView
-              diagnostics={diagnostics}
-              appErrors={appErrors}
-              initialDraft={aiDraft}
-              onClearInitialDraft={() => setAiDraft(null)}
-              onRefresh={refreshDiagnostics}
               onToast={pushToast}
             />
           )}
@@ -1113,7 +1124,8 @@ export const App: React.FC = () => {
                       title: "Erro ao executar ação no EasyTask",
                       details: t.message,
                     });
-                    setTab("aifixer");
+                    setAiSubTab("fixer");
+                    setTab("ai");
                   }}
                   title="Enviar este erro para o agy ou claude corrigir"
                 >

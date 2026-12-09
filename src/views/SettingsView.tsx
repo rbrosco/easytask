@@ -195,7 +195,7 @@ export const SettingsView: React.FC<Props> = ({
               <div className="kpi-value" style={{ color: "#4cc2ff" }}>
                 {updateInfo?.current_version
                   ? `v${updateInfo.current_version}`
-                  : "v1.2.4"}
+                  : "v1.2.5"}
               </div>
               <div className="kpi-sub">
                 {updateInfo?.running_as_appimage

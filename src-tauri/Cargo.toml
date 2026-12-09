@@ -1,6 +1,6 @@
 [package]
 name = "easytask"
-version = "1.2.4"
+version = "1.2.5"
 description = "EasyTask — Gerenciador de Tarefas, CPU, GPU, Sensores, Discos, Rede, IA, RGB, Serviços, Usuários e Agendamentos"
 authors = ["EasyDev"]
 edition = "2021"

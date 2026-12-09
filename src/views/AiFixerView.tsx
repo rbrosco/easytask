@@ -31,6 +31,7 @@ interface Props {
   diagnostics: DiagnosticsSnapshot | null;
   appErrors: AppErrorLog[];
   initialDraft?: { title: string; details: string } | null;
+  embedded?: boolean;
   onClearInitialDraft: () => void;
   onRefresh: () => void;
   onToast: (res: ActionResult) => void;
@@ -40,6 +41,7 @@ export const AiFixerView: React.FC<Props> = ({
   diagnostics,
   appErrors,
   initialDraft,
+  embedded = false,
   onClearInitialDraft,
   onRefresh,
   onToast,
@@ -242,43 +244,8 @@ export const AiFixerView: React.FC<Props> = ({
     ? installedAgents
     : agents;
 
-  return (
-    <div className="view-container">
-      <div className="view-header">
-        <div>
-          <div className="view-title">
-            <Wrench size={20} color="#ff4d8d" /> Corrigir Erros com IA &amp;
-            Terminal
-          </div>
-          <div className="view-subtitle">
-            Detecta automaticamente os agentes de IA, terminais e shells (Bash /
-            Zsh / Fish) instalados para diagnosticar e corrigir erros do sistema
-          </div>
-        </div>
-        <div className="btn-row">
-          <button
-            className="btn btn-success"
-            disabled={running}
-            onClick={() =>
-              invokeFix(
-                "shell",
-                "Sessão interativa de diagnóstico do sistema",
-                diagnostics?.recent_errors_log ||
-                  "Terminal aberto pelo EasyTask para depuração."
-              )
-            }
-            title="Abre seu terminal e shell (Bash/Zsh/Fish) com os últimos logs carregados"
-          >
-            <SquareTerminal size={13} /> Abrir {activeShellObj?.name ?? "Bash"} (
-            {activeTermObj?.name ?? "Terminal"})
-          </button>
-          <button className="btn" onClick={onRefresh}>
-            <RefreshCw size={13} /> Re-escanear Sistema
-          </button>
-        </div>
-      </div>
-
-      <div className="view-scroll">
+  const content = (
+    <>
         {/* Detected AI Agents */}
         <div className="card">
           <div className="card-title">
@@ -409,9 +376,28 @@ export const AiFixerView: React.FC<Props> = ({
               <Terminal size={14} color="#4cc2ff" /> Terminais &amp; Shells
               Detectados nesta Máquina
             </span>
-            <span className="badge badge-info mono">
-              {activeTermObj?.name ?? "Auto"} · {activeShellObj?.name ?? "Bash"}
-            </span>
+            <div className="btn-row">
+              <span className="badge badge-info mono">
+                {activeTermObj?.name ?? "Auto"} · {activeShellObj?.name ?? "Bash"}
+              </span>
+              <button
+                className="btn btn-sm btn-success"
+                disabled={running}
+                onClick={() =>
+                  invokeFix(
+                    "shell",
+                    "Sessão interativa de diagnóstico do sistema",
+                    diagnostics?.recent_errors_log ||
+                      "Terminal aberto pelo EasyTask para depuração."
+                  )
+                }
+                title="Abre seu terminal e shell (Bash/Zsh/Fish) com os últimos logs carregados"
+              >
+                <SquareTerminal size={12} /> Abrir{" "}
+                {activeShellObj?.name ?? "Bash"} (
+                {activeTermObj?.name ?? "Terminal"})
+              </button>
+            </div>
           </div>
 
           <div className="grid-2">
@@ -576,7 +562,14 @@ export const AiFixerView: React.FC<Props> = ({
                       >
                         {issue.source}
                       </span>
-                      <span style={{ fontWeight: 700, fontSize: 13 }}>
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          fontSize: 13,
+                          minWidth: 0,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
                         {issue.title}
                       </span>
                       <span
@@ -756,7 +749,29 @@ export const AiFixerView: React.FC<Props> = ({
             )}
           </div>
         )}
+    </>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <div className="view-container">
+      <div className="view-header">
+        <div>
+          <div className="view-title">
+            <Wrench size={20} color="#ff4d8d" /> Corrigir Erros com IA &amp;
+            Terminal
+          </div>
+          <div className="view-subtitle">
+            Detecta automaticamente os agentes de IA, terminais e shells (Bash /
+            Zsh / Fish) instalados para diagnosticar e corrigir erros do sistema
+          </div>
+        </div>
+        <button className="btn" onClick={onRefresh}>
+          <RefreshCw size={13} /> Re-escanear Sistema
+        </button>
       </div>
+      <div className="view-scroll">{content}</div>
     </div>
   );
 };

@@ -14,38 +14,33 @@ import { api } from "../api";
 
 interface Props {
   radar: AiRadarSnapshot | null;
+  embedded?: boolean;
   onRefresh: () => void;
   onToast: (res: ActionResult) => void;
 }
 
-export const AiRadarView: React.FC<Props> = ({ radar, onRefresh, onToast }) => {
+export const AiRadarView: React.FC<Props> = ({
+  radar,
+  embedded = false,
+  onRefresh,
+  onToast,
+}) => {
   if (!radar) {
-    return (
+    return embedded ? (
+      <div className="card">
+        Escaneando processos, portas e aceleradores de IA...
+      </div>
+    ) : (
       <div className="view-container">
-        <div className="card">Escaneando processos, portas e aceleradores de IA...</div>
+        <div className="card">
+          Escaneando processos, portas e aceleradores de IA...
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="view-container">
-      <div className="view-header">
-        <div>
-          <div className="view-title">
-            <Brain size={20} color="#ff4d8d" /> Radar de IA — Detecção de
-            Inteligência Artificial no Sistema
-          </div>
-          <div className="view-subtitle">
-            Detecta LLMs locais (Ollama, llama.cpp, vLLM, LM Studio), IA
-            generativa (ComfyUI, Stable Diffusion), frameworks ML e agentes de IA
-          </div>
-        </div>
-        <button className="btn" onClick={onRefresh}>
-          <RefreshCw size={13} /> Escanear Agora
-        </button>
-      </div>
-
-      <div className="view-scroll">
+  const content = (
+    <>
         {/* Hero Verdict Card */}
         <div
           className="card"
@@ -53,7 +48,8 @@ export const AiRadarView: React.FC<Props> = ({ radar, onRefresh, onToast }) => {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: 16,
+            flexWrap: "wrap",
+            gap: 14,
             borderColor: radar.has_active_ai
               ? "rgba(255, 77, 141, 0.5)"
               : "rgba(59, 209, 111, 0.35)",
@@ -62,12 +58,13 @@ export const AiRadarView: React.FC<Props> = ({ radar, onRefresh, onToast }) => {
               : "linear-gradient(120deg, rgba(59,209,111,0.1), var(--bg-surface) 60%)",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0, flex: "1 1 260px" }}>
             <div
               style={{
-                width: 52,
-                height: 52,
+                width: 48,
+                height: 48,
                 borderRadius: 12,
+                flexShrink: 0,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -77,10 +74,10 @@ export const AiRadarView: React.FC<Props> = ({ radar, onRefresh, onToast }) => {
                 color: radar.has_active_ai ? "#ff8ab5" : "#6ee79c",
               }}
             >
-              <Sparkles size={26} />
+              <Sparkles size={24} />
             </div>
-            <div>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 16.5, fontWeight: 700, lineHeight: 1.25 }}>
                 {radar.has_active_ai
                   ? "SIM — Inteligência Artificial Detectada em Execução"
                   : "NÃO — Nenhum Motor ou Agente de IA Ativo no Momento"}
@@ -309,7 +306,29 @@ export const AiRadarView: React.FC<Props> = ({ radar, onRefresh, onToast }) => {
             </div>
           </div>
         )}
+    </>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <div className="view-container">
+      <div className="view-header">
+        <div>
+          <div className="view-title">
+            <Brain size={20} color="#ff4d8d" /> Radar de IA — Detecção de
+            Inteligência Artificial no Sistema
+          </div>
+          <div className="view-subtitle">
+            Detecta LLMs locais (Ollama, llama.cpp, vLLM, LM Studio), IA
+            generativa (ComfyUI, Stable Diffusion), frameworks ML e agentes de IA
+          </div>
+        </div>
+        <button className="btn" onClick={onRefresh}>
+          <RefreshCw size={13} /> Escanear Agora
+        </button>
       </div>
+      <div className="view-scroll">{content}</div>
     </div>
   );
 };
