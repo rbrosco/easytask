@@ -596,66 +596,68 @@ export const Aida64View: React.FC<Props> = ({
                     Nenhum sensor térmico encontrado em /sys/class/hwmon.
                   </div>
                 ) : (
-                  <table className="tm-table">
-                    <thead>
-                      <tr>
-                        <th>Sensor / Componente</th>
-                        <th className="num">Atual</th>
-                        <th className="num">Mín</th>
-                        <th className="num">Máx</th>
-                        <th className="num">Crít.</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {temps.map((t, i) => {
-                        const key = `${t.chip}::${t.label}::${t.category}`;
-                        const b = sensorBounds[key];
-                        const hot = t.value >= 75;
-                        const warm = t.value >= 55;
-                        const color = hot
-                          ? "#ff5757"
-                          : warm
-                          ? "#f59e0b"
-                          : "#3bd16f";
-                        return (
-                          <tr key={i}>
-                            <td>
-                              <div style={{ fontWeight: 600 }}>{t.label}</div>
-                              <div
-                                style={{
-                                  fontSize: 10.5,
-                                  color: "var(--text-muted)",
-                                }}
+                  <div className="table-scroll">
+                    <table className="tm-table">
+                      <thead>
+                        <tr>
+                          <th>Sensor / Componente</th>
+                          <th className="num">Atual</th>
+                          <th className="num">Mín</th>
+                          <th className="num">Máx</th>
+                          <th className="num">Crít.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {temps.map((t, i) => {
+                          const key = `${t.chip}::${t.label}::${t.category}`;
+                          const b = sensorBounds[key];
+                          const hot = t.value >= 75;
+                          const warm = t.value >= 55;
+                          const color = hot
+                            ? "#ff5757"
+                            : warm
+                            ? "#f59e0b"
+                            : "#3bd16f";
+                          return (
+                            <tr key={i}>
+                              <td>
+                                <div style={{ fontWeight: 600 }}>{t.label}</div>
+                                <div
+                                  style={{
+                                    fontSize: 10.5,
+                                    color: "var(--text-muted)",
+                                  }}
+                                >
+                                  {t.friendly_chip}
+                                </div>
+                              </td>
+                              <td className="num" style={{ color, fontWeight: 700 }}>
+                                {t.value.toFixed(1)} °C
+                              </td>
+                              <td
+                                className="num"
+                                style={{ color: "var(--text-secondary)" }}
                               >
-                                {t.friendly_chip}
-                              </div>
-                            </td>
-                            <td className="num" style={{ color, fontWeight: 700 }}>
-                              {t.value.toFixed(1)} °C
-                            </td>
-                            <td
-                              className="num"
-                              style={{ color: "var(--text-secondary)" }}
-                            >
-                              {b ? `${b.min.toFixed(1)}°` : "—"}
-                            </td>
-                            <td
-                              className="num"
-                              style={{ color: "var(--text-secondary)" }}
-                            >
-                              {b ? `${b.max.toFixed(1)}°` : "—"}
-                            </td>
-                            <td
-                              className="num"
-                              style={{ color: "var(--text-muted)" }}
-                            >
-                              {t.critical != null ? `${t.critical}°` : "—"}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                                {b ? `${b.min.toFixed(1)}°` : "—"}
+                              </td>
+                              <td
+                                className="num"
+                                style={{ color: "var(--text-secondary)" }}
+                              >
+                                {b ? `${b.max.toFixed(1)}°` : "—"}
+                              </td>
+                              <td
+                                className="num"
+                                style={{ color: "var(--text-muted)" }}
+                              >
+                                {t.critical != null ? `${t.critical}°` : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
 
@@ -784,52 +786,54 @@ export const Aida64View: React.FC<Props> = ({
             <div className="card-title">
               Unidades de Armazenamento, Firmware &amp; Interface
             </div>
-            <table className="tm-table">
-              <thead>
-                <tr>
-                  <th>Dispositivo</th>
-                  <th>Modelo / Fabricante</th>
-                  <th>Tipo / Interface</th>
-                  <th className="num">Capacidade</th>
-                  <th>Firmware / Bloco</th>
-                  <th>Scheduler</th>
-                  <th className="num">Temp</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.storage_devices.map((s) => (
-                  <tr key={s.name}>
-                    <td className="mono">{s.name}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{s.model}</div>
-                      <div
-                        className="mono"
-                        style={{ fontSize: 10.5, color: "var(--text-muted)" }}
-                      >
-                        {s.vendor !== "-" ? `${s.vendor} · ` : ""}Serial:{" "}
-                        {s.serial}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="badge badge-info">{s.media_type}</span>{" "}
-                      <span className="badge badge-muted">{s.transport}</span>
-                    </td>
-                    <td className="num">{s.size_gb} GB</td>
-                    <td className="mono" style={{ fontSize: 11 }}>
-                      {s.firmware_rev} · {s.logical_block_size} B
-                    </td>
-                    <td className="mono">{s.scheduler}</td>
-                    <td className="num">
-                      {s.temperature_c != null ? `${s.temperature_c} °C` : "—"}
-                    </td>
-                    <td>
-                      <span className="badge badge-ok">{s.smart_status}</span>
-                    </td>
+            <div className="table-scroll">
+              <table className="tm-table">
+                <thead>
+                  <tr>
+                    <th>Dispositivo</th>
+                    <th>Modelo / Fabricante</th>
+                    <th>Tipo / Interface</th>
+                    <th className="num">Capacidade</th>
+                    <th>Firmware / Bloco</th>
+                    <th>Scheduler</th>
+                    <th className="num">Temp</th>
+                    <th>Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.storage_devices.map((s) => (
+                    <tr key={s.name}>
+                      <td className="mono">{s.name}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{s.model}</div>
+                        <div
+                          className="mono"
+                          style={{ fontSize: 10.5, color: "var(--text-muted)" }}
+                        >
+                          {s.vendor !== "-" ? `${s.vendor} · ` : ""}Serial:{" "}
+                          {s.serial}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="badge badge-info">{s.media_type}</span>{" "}
+                        <span className="badge badge-muted">{s.transport}</span>
+                      </td>
+                      <td className="num">{s.size_gb} GB</td>
+                      <td className="mono" style={{ fontSize: 11 }}>
+                        {s.firmware_rev} · {s.logical_block_size} B
+                      </td>
+                      <td className="mono">{s.scheduler}</td>
+                      <td className="num">
+                        {s.temperature_c != null ? `${s.temperature_c} °C` : "—"}
+                      </td>
+                      <td>
+                        <span className="badge badge-ok">{s.smart_status}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
@@ -901,7 +905,7 @@ export const Aida64View: React.FC<Props> = ({
                 <div className="card-title">
                   Barramento PCIe ({filteredPci.length}/{data.pci_devices.length})
                 </div>
-                <div style={{ maxHeight: 420, overflowY: "auto" }}>
+                <div style={{ maxHeight: 420, overflow: "auto" }}>
                   <table className="tm-table">
                     <thead>
                       <tr>
@@ -946,7 +950,7 @@ export const Aida64View: React.FC<Props> = ({
                   Controladores &amp; Periféricos USB ({filteredUsb.length}/
                   {data.usb_devices.length})
                 </div>
-                <div style={{ maxHeight: 420, overflowY: "auto" }}>
+                <div style={{ maxHeight: 420, overflow: "auto" }}>
                   <table className="tm-table">
                     <thead>
                       <tr>
@@ -1056,7 +1060,7 @@ export const Aida64View: React.FC<Props> = ({
                   {filteredModules.length} maiores de{" "}
                   {data.system.loaded_modules_count} ativos)
                 </div>
-                <div style={{ maxHeight: 360, overflowY: "auto" }}>
+                <div style={{ maxHeight: 360, overflow: "auto" }}>
                   <table className="tm-table">
                     <thead>
                       <tr>

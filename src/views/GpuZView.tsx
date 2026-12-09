@@ -717,51 +717,53 @@ export const GpuZView: React.FC<Props> = ({ gpus, onRefresh }) => {
                   no Linux).
                 </div>
               ) : (
-                <table className="tm-table">
-                  <thead>
-                    <tr>
-                      <th>Codec</th>
-                      <th>Decodificação (Decode)</th>
-                      <th>Codificação (Encode)</th>
-                      <th>Perfis Suportados</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {gpu.video_codecs.map((c) => (
-                      <tr key={c.codec}>
-                        <td style={{ fontWeight: 700 }}>{c.codec}</td>
-                        <td>
-                          {c.decode ? (
-                            <span className="badge badge-ok">
-                              <CheckCircle2 size={11} /> Hardware
-                            </span>
-                          ) : (
-                            <span className="badge badge-muted">
-                              <XCircle size={11} /> Não
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          {c.encode ? (
-                            <span className="badge badge-info">
-                              <CheckCircle2 size={11} /> Hardware
-                            </span>
-                          ) : (
-                            <span className="badge badge-muted">
-                              <XCircle size={11} /> Não
-                            </span>
-                          )}
-                        </td>
-                        <td
-                          className="mono"
-                          style={{ color: "var(--text-secondary)", fontSize: 11 }}
-                        >
-                          {c.details}
-                        </td>
+                <div className="table-scroll">
+                  <table className="tm-table">
+                    <thead>
+                      <tr>
+                        <th>Codec</th>
+                        <th>Decodificação (Decode)</th>
+                        <th>Codificação (Encode)</th>
+                        <th>Perfis Suportados</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {gpu.video_codecs.map((c) => (
+                        <tr key={c.codec}>
+                          <td style={{ fontWeight: 700 }}>{c.codec}</td>
+                          <td>
+                            {c.decode ? (
+                              <span className="badge badge-ok">
+                                <CheckCircle2 size={11} /> Hardware
+                              </span>
+                            ) : (
+                              <span className="badge badge-muted">
+                                <XCircle size={11} /> Não
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            {c.encode ? (
+                              <span className="badge badge-info">
+                                <CheckCircle2 size={11} /> Hardware
+                              </span>
+                            ) : (
+                              <span className="badge badge-muted">
+                                <XCircle size={11} /> Não
+                              </span>
+                            )}
+                          </td>
+                          <td
+                            className="mono"
+                            style={{ color: "var(--text-secondary)", fontSize: 11 }}
+                          >
+                            {c.details}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           </>

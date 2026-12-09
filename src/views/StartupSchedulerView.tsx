@@ -240,7 +240,8 @@ export const StartupSchedulerView: React.FC<Props> = ({
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))",
+                  gridTemplateColumns:
+                    "repeat(auto-fill, minmax(min(280px, 100%), 1fr))",
                   gap: 8,
                 }}
               >
@@ -364,97 +365,99 @@ export const StartupSchedulerView: React.FC<Props> = ({
               <div className="card-title">
                 Aplicativos de Inicialização ({filteredStartup.length})
               </div>
-              <table className="tm-table">
-                <thead>
-                  <tr>
-                    <th>Aplicativo</th>
-                    <th>Status</th>
-                    <th>Escopo</th>
-                    <th>Comando</th>
-                    <th className="num">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredStartup.map((s) => (
-                    <tr key={s.id}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{s.name}</div>
-                        {s.comment && (
-                          <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                            {s.comment}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            s.enabled ? "badge-ok" : "badge-muted"
-                          }`}
-                        >
-                          {s.enabled ? "Habilitado" : "Desabilitado"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="badge badge-info">
-                          {s.scope === "user" ? "Usuário" : "Sistema"}
-                        </span>
-                      </td>
-                      <td
-                        className="mono"
-                        style={{
-                          color: "var(--text-secondary)",
-                          maxWidth: 320,
-                        }}
-                        title={s.exec}
-                      >
-                        {s.exec}
-                      </td>
-                      <td className="num">
-                        <div
-                          className="btn-row"
-                          style={{ justifyContent: "flex-end" }}
-                        >
-                          <button
-                            className={`btn btn-sm ${
-                              s.enabled ? "btn-warn" : "btn-success"
+              <div className="table-scroll">
+                <table className="tm-table">
+                  <thead>
+                    <tr>
+                      <th>Aplicativo</th>
+                      <th>Status</th>
+                      <th>Escopo</th>
+                      <th>Comando</th>
+                      <th className="num">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredStartup.map((s) => (
+                      <tr key={s.id}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{s.name}</div>
+                          {s.comment && (
+                            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                              {s.comment}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              s.enabled ? "badge-ok" : "badge-muted"
                             }`}
-                            onClick={async () => {
-                              const res = await api.toggleStartupApp(
-                                s.id,
-                                !s.enabled
-                              );
-                              onToast(res);
-                              onRefresh();
-                            }}
                           >
-                            {s.enabled ? "Desabilitar" : "Habilitar"}
-                          </button>
-                          <button
-                            className="btn btn-sm"
-                            onClick={() => handleLaunch(s.exec, false)}
-                            title="Executar agora"
+                            {s.enabled ? "Habilitado" : "Desabilitado"}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="badge badge-info">
+                            {s.scope === "user" ? "Usuário" : "Sistema"}
+                          </span>
+                        </td>
+                        <td
+                          className="mono"
+                          style={{
+                            color: "var(--text-secondary)",
+                            maxWidth: 320,
+                          }}
+                          title={s.exec}
+                        >
+                          {s.exec}
+                        </td>
+                        <td className="num">
+                          <div
+                            className="btn-row"
+                            style={{ justifyContent: "flex-end" }}
                           >
-                            <Play size={11} />
-                          </button>
-                          {s.scope === "user" && (
                             <button
-                              className="btn btn-sm btn-danger"
+                              className={`btn btn-sm ${
+                                s.enabled ? "btn-warn" : "btn-success"
+                              }`}
                               onClick={async () => {
-                                const res = await api.removeStartupApp(s.id);
+                                const res = await api.toggleStartupApp(
+                                  s.id,
+                                  !s.enabled
+                                );
                                 onToast(res);
                                 onRefresh();
                               }}
-                              title="Remover entrada"
                             >
-                              <Trash2 size={11} />
+                              {s.enabled ? "Desabilitar" : "Habilitar"}
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => handleLaunch(s.exec, false)}
+                              title="Executar agora"
+                            >
+                              <Play size={11} />
+                            </button>
+                            {s.scope === "user" && (
+                              <button
+                                className="btn btn-sm btn-danger"
+                                onClick={async () => {
+                                  const res = await api.removeStartupApp(s.id);
+                                  onToast(res);
+                                  onRefresh();
+                                }}
+                                title="Remover entrada"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </>
         )}
@@ -537,85 +540,87 @@ export const StartupSchedulerView: React.FC<Props> = ({
                   acima usando os presets rápidos.
                 </div>
               ) : (
-                <table className="tm-table">
-                  <thead>
-                    <tr>
-                      <th>Status</th>
-                      <th>Frequência</th>
-                      <th>Expressão</th>
-                      <th>Comando</th>
-                      <th>Descrição</th>
-                      <th className="num">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {scheduler.cron_jobs.map((job) => (
-                      <tr key={job.index}>
-                        <td>
-                          <span
-                            className={`badge ${
-                              job.enabled ? "badge-ok" : "badge-warn"
-                            }`}
-                          >
-                            {job.enabled ? "Ativo" : "Pausado"}
-                          </span>
-                        </td>
-                        <td style={{ fontWeight: 600 }}>
-                          {job.human_schedule}
-                        </td>
-                        <td className="mono" style={{ color: "#4cc2ff" }}>
-                          {job.schedule}
-                        </td>
-                        <td className="mono" title={job.command}>
-                          {job.command}
-                        </td>
-                        <td style={{ color: "var(--text-secondary)" }}>
-                          {job.comment || "—"}
-                        </td>
-                        <td className="num">
-                          <div
-                            className="btn-row"
-                            style={{ justifyContent: "flex-end" }}
-                          >
-                            <button
-                              className="btn btn-sm btn-primary"
-                              title="Executar agora"
-                              onClick={() => handleLaunch(job.command, false)}
-                            >
-                              <Play size={11} />
-                            </button>
-                            <button
-                              className="btn btn-sm"
-                              title={job.enabled ? "Pausar" : "Reativar"}
-                              onClick={async () => {
-                                const res = await api.toggleCronJob(job.index);
-                                onToast(res);
-                                onRefresh();
-                              }}
-                            >
-                              {job.enabled ? (
-                                <Pause size={11} />
-                              ) : (
-                                <Play size={11} />
-                              )}
-                            </button>
-                            <button
-                              className="btn btn-sm btn-danger"
-                              title="Remover agendamento"
-                              onClick={async () => {
-                                const res = await api.removeCronJob(job.index);
-                                onToast(res);
-                                onRefresh();
-                              }}
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          </div>
-                        </td>
+                <div className="table-scroll">
+                  <table className="tm-table">
+                    <thead>
+                      <tr>
+                        <th>Status</th>
+                        <th>Frequência</th>
+                        <th>Expressão</th>
+                        <th>Comando</th>
+                        <th>Descrição</th>
+                        <th className="num">Ações</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {scheduler.cron_jobs.map((job) => (
+                        <tr key={job.index}>
+                          <td>
+                            <span
+                              className={`badge ${
+                                job.enabled ? "badge-ok" : "badge-warn"
+                              }`}
+                            >
+                              {job.enabled ? "Ativo" : "Pausado"}
+                            </span>
+                          </td>
+                          <td style={{ fontWeight: 600 }}>
+                            {job.human_schedule}
+                          </td>
+                          <td className="mono" style={{ color: "#4cc2ff" }}>
+                            {job.schedule}
+                          </td>
+                          <td className="mono" title={job.command}>
+                            {job.command}
+                          </td>
+                          <td style={{ color: "var(--text-secondary)" }}>
+                            {job.comment || "—"}
+                          </td>
+                          <td className="num">
+                            <div
+                              className="btn-row"
+                              style={{ justifyContent: "flex-end" }}
+                            >
+                              <button
+                                className="btn btn-sm btn-primary"
+                                title="Executar agora"
+                                onClick={() => handleLaunch(job.command, false)}
+                              >
+                                <Play size={11} />
+                              </button>
+                              <button
+                                className="btn btn-sm"
+                                title={job.enabled ? "Pausar" : "Reativar"}
+                                onClick={async () => {
+                                  const res = await api.toggleCronJob(job.index);
+                                  onToast(res);
+                                  onRefresh();
+                                }}
+                              >
+                                {job.enabled ? (
+                                  <Pause size={11} />
+                                ) : (
+                                  <Play size={11} />
+                                )}
+                              </button>
+                              <button
+                                className="btn btn-sm btn-danger"
+                                title="Remover agendamento"
+                                onClick={async () => {
+                                  const res = await api.removeCronJob(job.index);
+                                  onToast(res);
+                                  onRefresh();
+                                }}
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
 

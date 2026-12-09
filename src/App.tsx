@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   Activity,
@@ -116,7 +116,22 @@ const REFRESH_OPTIONS = [
 
 export const App: React.FC = () => {
   const [tab, setTab] = useState<NavTab>("processes");
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => window.innerWidth < 960
+  );
+  const userToggledSidebarRef = useRef(false);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth < 920) {
+        setSidebarCollapsed(true);
+      } else if (window.innerWidth >= 1120 && !userToggledSidebarRef.current) {
+        setSidebarCollapsed(false);
+      }
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [globalSearch, setGlobalSearch] = useState("");
   const [refreshMs, setRefreshMs] = useState<number>(1500);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -521,7 +536,10 @@ export const App: React.FC = () => {
               border: "none",
               background: "transparent",
             }}
-            onClick={() => setSidebarCollapsed((c) => !c)}
+            onClick={() => {
+              userToggledSidebarRef.current = true;
+              setSidebarCollapsed((c) => !c);
+            }}
             title="Recolher / Expandir Menu"
           >
             <Menu size={16} />

@@ -146,50 +146,52 @@ export const AiRadarView: React.FC<Props> = ({ radar, onRefresh, onToast }) => {
               Nenhum processo conhecido de IA encontrado na tabela de processos.
             </div>
           ) : (
-            <table className="tm-table">
-              <thead>
-                <tr>
-                  <th>Engine / Tipo</th>
-                  <th>Processo</th>
-                  <th className="num">PID</th>
-                  <th>Usuário</th>
-                  <th className="num">CPU</th>
-                  <th className="num">RAM</th>
-                  <th className="num">Ação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {radar.workloads.map((w) => (
-                  <tr key={w.pid}>
-                    <td>
-                      <span className="badge badge-ai" style={{ marginRight: 6 }}>
-                        {w.engine}
-                      </span>
-                      <span className="badge badge-muted">{w.category}</span>
-                    </td>
-                    <td title={w.cmd} style={{ fontWeight: 600 }}>
-                      {w.name}
-                    </td>
-                    <td className="num">{w.pid}</td>
-                    <td>{w.user}</td>
-                    <td className="num">{w.cpu_percent.toFixed(1)}%</td>
-                    <td className="num">{w.memory_mb.toFixed(1)} MB</td>
-                    <td className="num">
-                      <button
-                        className="btn btn-sm btn-danger"
-                        onClick={async () => {
-                          const res = await api.killProcess(w.pid, true);
-                          onToast(res);
-                          onRefresh();
-                        }}
-                      >
-                        <Skull size={11} /> Encerrar
-                      </button>
-                    </td>
+            <div className="table-scroll">
+              <table className="tm-table">
+                <thead>
+                  <tr>
+                    <th>Engine / Tipo</th>
+                    <th>Processo</th>
+                    <th className="num">PID</th>
+                    <th>Usuário</th>
+                    <th className="num">CPU</th>
+                    <th className="num">RAM</th>
+                    <th className="num">Ação</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {radar.workloads.map((w) => (
+                    <tr key={w.pid}>
+                      <td>
+                        <span className="badge badge-ai" style={{ marginRight: 6 }}>
+                          {w.engine}
+                        </span>
+                        <span className="badge badge-muted">{w.category}</span>
+                      </td>
+                      <td title={w.cmd} style={{ fontWeight: 600 }}>
+                        {w.name}
+                      </td>
+                      <td className="num">{w.pid}</td>
+                      <td>{w.user}</td>
+                      <td className="num">{w.cpu_percent.toFixed(1)}%</td>
+                      <td className="num">{w.memory_mb.toFixed(1)} MB</td>
+                      <td className="num">
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={async () => {
+                            const res = await api.killProcess(w.pid, true);
+                            onToast(res);
+                            onRefresh();
+                          }}
+                        >
+                          <Skull size={11} /> Encerrar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 
@@ -265,44 +267,46 @@ export const AiRadarView: React.FC<Props> = ({ radar, onRefresh, onToast }) => {
             <div className="card-title">
               Modelos Detectados no Servidor Local ({radar.loaded_models.length})
             </div>
-            <table className="tm-table">
-              <thead>
-                <tr>
-                  <th>Provedor</th>
-                  <th>Modelo</th>
-                  <th className="num">Tamanho</th>
-                  <th className="num">VRAM</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {radar.loaded_models.map((m, i) => (
-                  <tr key={i}>
-                    <td>
-                      <span className="badge badge-info">{m.provider}</span>
-                    </td>
-                    <td className="mono" style={{ fontWeight: 600 }}>
-                      {m.name}
-                    </td>
-                    <td className="num">
-                      {m.size_gb != null ? `${m.size_gb.toFixed(2)} GB` : "—"}
-                    </td>
-                    <td className="num">
-                      {m.vram_gb != null ? `${m.vram_gb.toFixed(2)} GB` : "—"}
-                    </td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          m.status.includes("Ativo") ? "badge-ai" : "badge-muted"
-                        }`}
-                      >
-                        {m.status}
-                      </span>
-                    </td>
+            <div className="table-scroll">
+              <table className="tm-table">
+                <thead>
+                  <tr>
+                    <th>Provedor</th>
+                    <th>Modelo</th>
+                    <th className="num">Tamanho</th>
+                    <th className="num">VRAM</th>
+                    <th>Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {radar.loaded_models.map((m, i) => (
+                    <tr key={i}>
+                      <td>
+                        <span className="badge badge-info">{m.provider}</span>
+                      </td>
+                      <td className="mono" style={{ fontWeight: 600 }}>
+                        {m.name}
+                      </td>
+                      <td className="num">
+                        {m.size_gb != null ? `${m.size_gb.toFixed(2)} GB` : "—"}
+                      </td>
+                      <td className="num">
+                        {m.vram_gb != null ? `${m.vram_gb.toFixed(2)} GB` : "—"}
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            m.status.includes("Ativo") ? "badge-ai" : "badge-muted"
+                          }`}
+                        >
+                          {m.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

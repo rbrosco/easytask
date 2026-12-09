@@ -477,36 +477,38 @@ export const CpuZView: React.FC<Props> = ({ data, onRefresh }) => {
                 Hierarquia de cache não exposta pelo sistema.
               </div>
             ) : (
-              <table className="tm-table">
-                <thead>
-                  <tr>
-                    <th>Nível</th>
-                    <th>Tipo</th>
-                    <th className="num">Por Instância</th>
-                    <th className="num">Instâncias</th>
-                    <th className="num">Total na CPU</th>
-                    <th className="num">Associatividade</th>
-                    <th className="num">Linha de Cache</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.caches.map((c, idx) => (
-                    <tr key={idx}>
-                      <td style={{ fontWeight: 700, color: crestColor }}>
-                        {c.level}
-                      </td>
-                      <td>{c.cache_type}</td>
-                      <td className="num">{c.size}</td>
-                      <td className="num">{c.instances}×</td>
-                      <td className="num" style={{ fontWeight: 700 }}>
-                        {c.total_size}
-                      </td>
-                      <td className="num">{c.ways}</td>
-                      <td className="num">{c.line_size}</td>
+              <div className="table-scroll">
+                <table className="tm-table">
+                  <thead>
+                    <tr>
+                      <th>Nível</th>
+                      <th>Tipo</th>
+                      <th className="num">Por Instância</th>
+                      <th className="num">Instâncias</th>
+                      <th className="num">Total na CPU</th>
+                      <th className="num">Associatividade</th>
+                      <th className="num">Linha de Cache</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.caches.map((c, idx) => (
+                      <tr key={idx}>
+                        <td style={{ fontWeight: 700, color: crestColor }}>
+                          {c.level}
+                        </td>
+                        <td>{c.cache_type}</td>
+                        <td className="num">{c.size}</td>
+                        <td className="num">{c.instances}×</td>
+                        <td className="num" style={{ fontWeight: 700 }}>
+                          {c.total_size}
+                        </td>
+                        <td className="num">{c.ways}</td>
+                        <td className="num">{c.line_size}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         )}
@@ -637,34 +639,36 @@ export const CpuZView: React.FC<Props> = ({ data, onRefresh }) => {
                 <div className="card-title">
                   Módulos Físicos Instalados (SPD / DIMM)
                 </div>
-                <table className="tm-table">
-                  <thead>
-                    <tr>
-                      <th>Slot</th>
-                      <th>Tipo</th>
-                      <th className="num">Capacidade</th>
-                      <th className="num">Frequência</th>
-                      <th>Fabricante</th>
-                      <th>Part Number</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.mem_modules.map((m, i) => (
-                      <tr key={i}>
-                        <td className="mono" style={{ fontWeight: 600 }}>
-                          {m.slot}
-                        </td>
-                        <td>
-                          <span className="badge badge-info">{m.mem_type}</span>
-                        </td>
-                        <td className="num">{m.capacity_gb} GB</td>
-                        <td className="num">{m.speed_mhz} MHz</td>
-                        <td>{m.manufacturer}</td>
-                        <td className="mono">{m.part_number}</td>
+                <div className="table-scroll">
+                  <table className="tm-table">
+                    <thead>
+                      <tr>
+                        <th>Slot</th>
+                        <th>Tipo</th>
+                        <th className="num">Capacidade</th>
+                        <th className="num">Frequência</th>
+                        <th>Fabricante</th>
+                        <th>Part Number</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {data.mem_modules.map((m, i) => (
+                        <tr key={i}>
+                          <td className="mono" style={{ fontWeight: 600 }}>
+                            {m.slot}
+                          </td>
+                          <td>
+                            <span className="badge badge-info">{m.mem_type}</span>
+                          </td>
+                          <td className="num">{m.capacity_gb} GB</td>
+                          <td className="num">{m.speed_mhz} MHz</td>
+                          <td>{m.manufacturer}</td>
+                          <td className="mono">{m.part_number}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
@@ -732,50 +736,52 @@ export const CpuZView: React.FC<Props> = ({ data, onRefresh }) => {
                   Tabela de vulnerabilidades não disponível nesta plataforma.
                 </div>
               ) : (
-                <table className="tm-table">
-                  <thead>
-                    <tr>
-                      <th>Vulnerabilidade</th>
-                      <th>Estado</th>
-                      <th>Detalhes da Mitigação</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.vulnerabilities.map((v) => (
-                      <tr key={v.name}>
-                        <td style={{ fontWeight: 600 }}>{v.name}</td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              v.status === "Not affected"
-                                ? "badge-ok"
-                                : v.status === "Mitigated"
-                                ? "badge-info"
-                                : "badge-danger"
-                            }`}
-                          >
-                            {v.status === "Not affected"
-                              ? "Não Afetado"
-                              : v.status === "Mitigated"
-                              ? "Mitigado"
-                              : "Vulnerável"}
-                          </span>
-                        </td>
-                        <td
-                          className="mono"
-                          style={{
-                            color: "var(--text-secondary)",
-                            fontSize: 11,
-                            maxWidth: 480,
-                          }}
-                          title={v.details}
-                        >
-                          {v.details}
-                        </td>
+                <div className="table-scroll">
+                  <table className="tm-table">
+                    <thead>
+                      <tr>
+                        <th>Vulnerabilidade</th>
+                        <th>Estado</th>
+                        <th>Detalhes da Mitigação</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {data.vulnerabilities.map((v) => (
+                        <tr key={v.name}>
+                          <td style={{ fontWeight: 600 }}>{v.name}</td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                v.status === "Not affected"
+                                  ? "badge-ok"
+                                  : v.status === "Mitigated"
+                                  ? "badge-info"
+                                  : "badge-danger"
+                              }`}
+                            >
+                              {v.status === "Not affected"
+                                ? "Não Afetado"
+                                : v.status === "Mitigated"
+                                ? "Mitigado"
+                                : "Vulnerável"}
+                            </span>
+                          </td>
+                          <td
+                            className="mono"
+                            style={{
+                              color: "var(--text-secondary)",
+                              fontSize: 11,
+                              maxWidth: 480,
+                            }}
+                            title={v.details}
+                          >
+                            {v.details}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           </>

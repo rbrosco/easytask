@@ -105,7 +105,7 @@ export const DisksView: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="perf-layout" style={{ gridTemplateColumns: "232px minmax(0, 1fr)" }}>
+      <div className="perf-layout">
         {/* Left column: Individual Disk Cards */}
         <div className="perf-list">
           {snapshot.devices.map((disk, idx) => {

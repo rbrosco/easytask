@@ -1,7 +1,7 @@
 {
   "name": "easytask",
   "private": true,
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "EasyTask — Gerenciador de Tarefas, CPU, GPU, Sensores, Monitor de Rede, Radar de IA, Controle RGB, Serviços e Usuários para Linux e Windows",
   "type": "module",
   "scripts": {
